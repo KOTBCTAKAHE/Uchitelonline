@@ -34,7 +34,7 @@ public class Journal extends Activity {
     HorizontalScrollView tabStrip;
     LinearLayout tabs;
     EditText search;
-    int lesson=1;
+    int shift=1, lesson=1;
     boolean automatic=true;
     TextView schedule;
     AlertDialog sheet;
@@ -48,20 +48,22 @@ public class Journal extends Activity {
     boolean syncLesson() {
         if(page!=0 || !automatic) return false;
         java.time.LocalDateTime now=java.time.LocalDateTime.now();
-        int next=Schedule.selected(Schedule.minute(now.toLocalTime()));
-        if(day.equals(now.toLocalDate()) && lesson==next) return false;
+        int minute=Schedule.minute(now.toLocalTime());
+        int next=Schedule.selected(minute), nextShift=Schedule.shift(minute);
+        if(day.equals(now.toLocalDate()) && lesson==next && shift==nextShift) return false;
         boolean editing=sheet!=null&&sheet.isShowing();
         boolean reviewing=preview!=null&&preview.isShowing();
         if(editing) sheet.dismiss();
         if(reviewing) preview.dismiss();
         if(editing||reviewing) toast("Урок сменился. Проверьте отметки ещё раз.");
         lesson=next;
+        shift=nextShift;
         day=now.toLocalDate();
         return true;
     }
     void updateSchedule() {
         String live=Schedule.status(Schedule.minute(java.time.LocalTime.now()));
-        schedule.setText(page==0&&automatic?live:"Урок "+lesson+"  ·  "+Schedule.range(lesson)+"  ·  Вручную");
+        schedule.setText(page==0&&automatic?live:shift+"-я смена · "+Schedule.range(shift,lesson)+" · Вручную");
         lessonButton.setText((page==0&&automatic?"Авто · ":"")+"Урок "+lesson+" ▾");
     }
     ScrollView scroll;
@@ -136,6 +138,7 @@ public class Journal extends Activity {
         if(state!=null) {
             day=LocalDate.parse(state.getString("day",day.toString()));
             onlyAbsent=state.getBoolean("absent");
+            shift=state.getInt("shift",1);
             lesson=state.getInt("lesson",1);
             automatic=state.getBoolean("auto",true);
         }
@@ -271,6 +274,7 @@ public class Journal extends Activity {
         super.onSaveInstanceState(out);
         out.putString("day",day.toString());
         out.putBoolean("absent",onlyAbsent);
+        out.putInt("shift",shift);
         out.putInt("lesson",lesson);
         out.putBoolean("auto",automatic);
         out.putInt("page",page);
@@ -412,7 +416,7 @@ public class Journal extends Activity {
     }
     String message(Pupil p) {
         int type=reason(p);
-        return p.fill(db.getString(type==0?"schoolText":"lessonText",Pupil.template(type)),day,type);
+        return p.fill(db.getString(type==0?"schoolText":"lessonText",Pupil.template(type)),day,type,shift);
     }
     void smsSettings() {
         settings.removeAllViews();
@@ -422,7 +426,7 @@ public class Journal extends Activity {
         settings.addView(button(simLabel()+"  ▾",WHITE,BLUE,this::chooseSim));
         gap(settings,20);
         settings.addView(label("Шаблоны сообщений",18,INK,true));
-        TextView hint=label("Вставьте {имя}, {класс}, {дата} или {урок}. Они заменятся данными ученика. Номер урока нужен только для пропуска занятия.",15,MUTED,false);
+        TextView hint=label("Вставьте {имя}, {класс}, {дата}, {смена} или {урок}. Они заменятся данными ученика. Номер урока нужен только для пропуска занятия.",15,MUTED,false);
         pad(hint,0,10);
         settings.addView(hint);
         editor(true);
@@ -548,34 +552,38 @@ public class Journal extends Activity {
     void pickLesson() {
         boolean live=page==0 && day.equals(LocalDate.now());
         int offset=live?1:0;
-        String[] choices=new String[Schedule.COUNT+offset];
+        String[] choices=new String[2*Schedule.COUNT+offset];
         if(live) choices[0]="Авто по времени";
-        for(int n=1;n<=Schedule.COUNT;n++) choices[n-1+offset]="Урок "+n+"    "+Schedule.range(n);
-        new AlertDialog.Builder(this).setTitle("Выберите урок")
-            .setSingleChoiceItems(choices,live&&automatic?0:lesson-1+offset,(d,i)->{
+        for(int s=1;s<=2;s++) for(int n=1;n<=Schedule.COUNT;n++)
+            choices[(s-1)*Schedule.COUNT+n-1+offset]=s+"-я смена · "+n+" урок · "+Schedule.range(s,n);
+        new AlertDialog.Builder(this).setTitle("Смена и урок")
+            .setSingleChoiceItems(choices,live&&automatic?0:(shift-1)*Schedule.COUNT+lesson-1+offset,(d,i)->{
                 automatic=live&&i==0;
                 if(automatic) syncLesson();
-                else lesson=i+1-offset;
+                else {
+                    shift=1+(i-offset)/Schedule.COUNT;
+                    lesson=1+(i-offset)%Schedule.COUNT;
+                }
                 d.dismiss();
                 reset();
             }).show();
     }
     int reason(Pupil p) {
-        if(db.getBoolean("away/"+p.key(day),false)) return 0;
-        return db.getBoolean("away/"+p.event(day,lesson),false)?lesson:-1;
+        if(db.getBoolean("away/"+p.event(day,shift,0),false)) return 0;
+        return db.getBoolean("away/"+p.event(day,shift,lesson),false)?lesson:-1;
     }
     void markAttendance(Pupil p) {
         int current=reason(p);
-        String[] choices={"Здесь","Нет в школе • весь день","Нет на уроке № "+lesson};
-        sheet=new AlertDialog.Builder(this).setTitle(p.name+" · "+group)
+        String[] choices={"Здесь","Нет в школе • вся смена","Нет на уроке № "+lesson};
+        sheet=new AlertDialog.Builder(this).setTitle(p.name+" · "+group+" · "+shift+"-я смена")
             .setSingleChoiceItems(choices,current<0?0:current==0?1:2,(d,i)->{
                 d.dismiss();
                 if(syncLesson()) {render();toast("Урок сменился. Повторите отметку.");return;}
                 SharedPreferences.Editor edit=db.edit();
-                edit.putBoolean("away/"+p.key(day),i==1);
+                edit.putBoolean("away/"+p.event(day,shift,0),i==1);
                 if(i==1) {
-                    for(int n=1;n<=Schedule.COUNT;n++) edit.remove("away/"+p.event(day,n));
-                } else edit.putBoolean("away/"+p.event(day,lesson),i==2);
+                    for(int n=1;n<=Schedule.COUNT;n++) edit.remove("away/"+p.event(day,shift,n));
+                } else edit.putBoolean("away/"+p.event(day,shift,lesson),i==2);
                 edit.apply();
                 render();
             }).setNegativeButton("Отмена",null).show();
@@ -589,7 +597,7 @@ public class Journal extends Activity {
             w.setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(rounded,dp(8)));
         }
     }
-    String state(Pupil p) { return reason(p)<0?"":db.getString("sms/"+p.event(day,reason(p)),""); }
+    String state(Pupil p) { return reason(p)<0?"":db.getString("sms/"+p.event(day,shift,reason(p)),""); }
     boolean absent(Pupil p) { return reason(p)>=0; }
     void render() {
         list.removeAllViews();
@@ -627,7 +635,7 @@ public class Journal extends Activity {
                 case "sent" -> "SMS отправлено";
                 case "pending" -> "SMS • ждём результат";
                 case "partial" -> "Ушла часть SMS";
-                case "failed" -> db.getString("error/"+p.event(day,reason(p)),"Ошибка отправки");
+                case "failed" -> db.getString("error/"+p.event(day,shift,reason(p)),"Ошибка отправки");
                 default -> "Изменить данные";
             };
             if(page==1) info=p.phone;
@@ -760,7 +768,7 @@ public class Journal extends Activity {
         simChoice=button(simLabel()+"  ▾",TINT,BLUE,this::chooseSim);
         body.addView(simChoice);
         gap(body,10);
-        body.addView(label("Класс "+group+" • урок "+lesson+". Включены все отсутствующие этого класса, даже скрытые поиском. Снимите лишние галочки.",15,MUTED,false));
+        body.addView(label("Класс "+group+" • "+shift+"-я смена • урок "+lesson+". Включены все отсутствующие этого класса, даже скрытые поиском. Снимите лишние галочки.",15,MUTED,false));
         ArrayList<CheckBox> chosen=new ArrayList<>();
         for(Pupil p:batch) {
             gap(body,12);
@@ -828,7 +836,7 @@ public class Journal extends Activity {
             :"SMS не отправлены. Разрешите отправку SMS в настройках приложения.");
     }
     void dispatch(SmsManager manager,Pupil p) {
-        String key=p.event(day,reason(p)), token=UUID.randomUUID().toString();
+        String key=p.event(day,shift,reason(p)), token=UUID.randomUUID().toString();
         if(!db.edit().putString("sms/"+key,"pending").putString("token/"+key,token)
             .putInt("count/"+key,0).putInt("ok/"+key,0).commit()) {
             toast("Не удалось сохранить статус. Отправка отменена.");
