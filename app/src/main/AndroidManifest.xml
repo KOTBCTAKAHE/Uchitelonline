@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.SEND_SMS"/>
     <uses-permission android:name="android.permission.READ_PHONE_STATE"/>
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
-    <application android:allowBackup="false" android:label="Учитель 2.0" android:icon="@drawable/book"
+    <application android:allowBackup="false" android:label="Учитель 2.1" android:icon="@drawable/book"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".Journal" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>

@@ -35,6 +35,35 @@ public class Journal extends Activity {
     LinearLayout tabs;
     EditText search;
     int lesson=1;
+    boolean automatic=true;
+    TextView schedule;
+    AlertDialog sheet;
+    final Runnable tick=new Runnable() {
+        @Override public void run() {
+            if(syncLesson()) render();
+            updateSchedule();
+            schedule.postDelayed(this,60000-System.currentTimeMillis()%60000+50);
+        }
+    };
+    boolean syncLesson() {
+        if(page!=0 || !automatic) return false;
+        java.time.LocalDateTime now=java.time.LocalDateTime.now();
+        int next=Schedule.selected(Schedule.minute(now.toLocalTime()));
+        if(day.equals(now.toLocalDate()) && lesson==next) return false;
+        boolean editing=sheet!=null&&sheet.isShowing();
+        boolean reviewing=preview!=null&&preview.isShowing();
+        if(editing) sheet.dismiss();
+        if(reviewing) preview.dismiss();
+        if(editing||reviewing) toast("Урок сменился. Проверьте отметки ещё раз.");
+        lesson=next;
+        day=now.toLocalDate();
+        return true;
+    }
+    void updateSchedule() {
+        String live=Schedule.status(Schedule.minute(java.time.LocalTime.now()));
+        schedule.setText(page==0&&automatic?live:"Урок "+lesson+"  ·  "+Schedule.range(lesson)+"  ·  Вручную");
+        lessonButton.setText((page==0&&automatic?"Авто · ":"")+"Урок "+lesson+" ▾");
+    }
     ScrollView scroll;
     AlertDialog preview;
     final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs,key) -> {
@@ -108,6 +137,7 @@ public class Journal extends Activity {
             day=LocalDate.parse(state.getString("day",day.toString()));
             onlyAbsent=state.getBoolean("absent");
             lesson=state.getInt("lesson",1);
+            automatic=state.getBoolean("auto",true);
         }
         try {
             JSONArray data = new JSONArray(db.getString("pupils","[]"));
@@ -183,6 +213,10 @@ public class Journal extends Activity {
         lessonButton=button("",WHITE,INK,this::pickLesson);
         line.addView(lessonButton);
         filters.addView(line);
+        schedule=label("",14,BLUE,true);
+        schedule.setGravity(Gravity.CENTER);
+        pad(schedule,2,6);
+        filters.addView(schedule);
         content.addView(filters);
         LinearLayout tools=box(false);
         search=field("Поиск по имени","",InputType.TYPE_CLASS_TEXT);
@@ -238,18 +272,21 @@ public class Journal extends Activity {
         out.putString("day",day.toString());
         out.putBoolean("absent",onlyAbsent);
         out.putInt("lesson",lesson);
+        out.putBoolean("auto",automatic);
         out.putInt("page",page);
     }
     @Override protected void onResume() {
         super.onResume();
         if(list!=null) {
             db.registerOnSharedPreferenceChangeListener(listener);
-            if(page==0 && day.isAfter(LocalDate.now())) day=LocalDate.now();
+            schedule.removeCallbacks(tick);
+            tick.run();
             render();
         }
     }
     @Override protected void onPause() {
         if(db!=null) db.unregisterOnSharedPreferenceChangeListener(listener);
+        if(schedule!=null) schedule.removeCallbacks(tick);
         super.onPause();
     }
     static final int BLUE=0xff0065d9,TINT=0xffe6f0ff;
@@ -348,6 +385,7 @@ public class Journal extends Activity {
         }
     }
     void navigate(int next) {
+        if(next==0 && page!=0) automatic=true;
         page=next;
         for(int i=0;i<4;i++) {
             LinearLayout item=items[i];
@@ -366,7 +404,7 @@ public class Journal extends Activity {
         send.setVisibility(page==0?View.VISIBLE:View.GONE);
         absentFilter.setVisibility(page==1?View.GONE:View.VISIBLE);
         onlyAbsent=false;
-        if(page==0) day=LocalDate.now();
+        syncLesson();
         search.setText("");
         if(page==3) smsSettings();
         reset();
@@ -468,10 +506,10 @@ public class Journal extends Activity {
     void reset() { scroll.scrollTo(0,0);render(); }
     void pickDay() {
         DatePickerDialog d=new DatePickerDialog(this,(v,y,m,n)->{
-            day=LocalDate.of(y,m+1,n); reset();
+            day=LocalDate.of(y,m+1,n); automatic=day.equals(LocalDate.now()); syncLesson(); reset();
         },day.getYear(),day.getMonthValue()-1,day.getDayOfMonth());
         d.getDatePicker().setMaxDate(System.currentTimeMillis());
-        d.setButton(DialogInterface.BUTTON_NEUTRAL,"Сегодня",(dialog,i)->{day=LocalDate.now();reset();});
+        d.setButton(DialogInterface.BUTTON_NEUTRAL,"Сегодня",(dialog,i)->{day=LocalDate.now();automatic=true;syncLesson();reset();});
         d.show();
     }
     ImageView art(int resource) {
@@ -508,10 +546,19 @@ public class Journal extends Activity {
         }
     }
     void pickLesson() {
-        String[] choices=new String[12];
-        for(int i=0;i<choices.length;i++) choices[i]="Урок "+(i+1);
-        new AlertDialog.Builder(this).setTitle("Номер урока")
-            .setSingleChoiceItems(choices,lesson-1,(d,i)->{lesson=i+1;d.dismiss();reset();}).show();
+        boolean live=page==0 && day.equals(LocalDate.now());
+        int offset=live?1:0;
+        String[] choices=new String[Schedule.COUNT+offset];
+        if(live) choices[0]="Авто по времени";
+        for(int n=1;n<=Schedule.COUNT;n++) choices[n-1+offset]="Урок "+n+"    "+Schedule.range(n);
+        new AlertDialog.Builder(this).setTitle("Выберите урок")
+            .setSingleChoiceItems(choices,live&&automatic?0:lesson-1+offset,(d,i)->{
+                automatic=live&&i==0;
+                if(automatic) syncLesson();
+                else lesson=i+1-offset;
+                d.dismiss();
+                reset();
+            }).show();
     }
     int reason(Pupil p) {
         if(db.getBoolean("away/"+p.key(day),false)) return 0;
@@ -520,13 +567,14 @@ public class Journal extends Activity {
     void markAttendance(Pupil p) {
         int current=reason(p);
         String[] choices={"Здесь","Нет в школе • весь день","Нет на уроке № "+lesson};
-        AlertDialog sheet=new AlertDialog.Builder(this).setTitle(p.name+" · "+group)
+        sheet=new AlertDialog.Builder(this).setTitle(p.name+" · "+group)
             .setSingleChoiceItems(choices,current<0?0:current==0?1:2,(d,i)->{
                 d.dismiss();
+                if(syncLesson()) {render();toast("Урок сменился. Повторите отметку.");return;}
                 SharedPreferences.Editor edit=db.edit();
                 edit.putBoolean("away/"+p.key(day),i==1);
                 if(i==1) {
-                    for(int n=1;n<=12;n++) edit.remove("away/"+p.event(day,n));
+                    for(int n=1;n<=Schedule.COUNT;n++) edit.remove("away/"+p.event(day,n));
                 } else edit.putBoolean("away/"+p.event(day,lesson),i==2);
                 edit.apply();
                 render();
@@ -551,7 +599,7 @@ public class Journal extends Activity {
         tabStrip.setVisibility(page==3||pupils.isEmpty()?View.GONE:View.VISIBLE);
         calendar.setText(today.format(DateTimeFormatter.ofPattern("EEE, d MMMM",ru)));
         date.setText(day.format(DateTimeFormatter.ofPattern(day.equals(today)?"'Сегодня,' d MMM":"d MMM yyyy",ru))+" ▾");
-        lessonButton.setText("Урок "+lesson+" ▾");
+        updateSchedule();
         paint(absentFilter,onlyAbsent?ROSE:WHITE,15);
         absentFilter.setText(onlyAbsent?"✓ Нет":"Нет");
         absentFilter.setTextColor(onlyAbsent?RED:INK);
@@ -702,7 +750,8 @@ public class Journal extends Activity {
             }).show());
     }
     void review() {
-        if(!day.equals(LocalDate.now())) {day=LocalDate.now();reset();return;}
+        if(syncLesson()) {render();toast("Урок сменился. Проверьте список.");return;}
+        if(!day.equals(LocalDate.now())) {day=LocalDate.now();automatic=true;syncLesson();reset();return;}
         render();
         if(queue.isEmpty()) return;
         ArrayList<Pupil> batch=new ArrayList<>(queue);
@@ -742,6 +791,7 @@ public class Journal extends Activity {
         for(CheckBox c:chosen) c.setOnCheckedChangeListener((v,on)->recount.run());
         recount.run();
         confirm.setOnClickListener(v->{
+            if(syncLesson()) {render();return;}
             if(!day.equals(LocalDate.now())) {preview.dismiss();render();return;}
             if(checkSelfPermission(Manifest.permission.SEND_SMS)!=PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(new String[]{Manifest.permission.SEND_SMS},42);

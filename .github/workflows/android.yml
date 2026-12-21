@@ -30,7 +30,7 @@ jobs:
           path: Uchitel.apk
           if-no-files-found: error
   publish:
-    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v2.0.0 ')
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v2.1.0 ')
     needs: apk
     runs-on: ubuntu-latest
     permissions:
@@ -45,8 +45,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           sha256sum Uchitel.apk
-          gh release create v2.0.0 Uchitel.apk --target "$GITHUB_SHA" --title 'Учитель 2.0.0' --notes 'Скачайте **Uchitel.apk** в разделе Assets.
+          gh release create v2.1.0 Uchitel.apk --target "$GITHUB_SHA" --title 'Учитель 2.1.0' --notes 'Скачайте **Uchitel.apk** в разделе Assets.
 
-          Журнал с анимированным приветствием, новым баннером, диаграммой, вкладками классов, выбором урока, шаблонами SMS, выбором SIM и описаниями ошибок.
+          Автовыбор по местному времени с 08:30 до 13:25. На перемене открыт предыдущий урок. Доступен ручной выбор уроков 1–6.
 
           Android 8+. Тестовая сборка устанавливается отдельно. Старые списки автоматически не переносятся. Перед рассылкой проверьте отправку на своём номере.'
