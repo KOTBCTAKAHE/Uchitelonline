@@ -10,6 +10,19 @@ def screen():
     shell('uiautomator','dump','/sdcard/tabs.xml')
     return ET.fromstring(shell('cat','/sdcard/tabs.xml'))
 
+def skip_tour():
+    for _ in range(3):
+        nodes=[n for n in screen().iter('node') if n.get('text')=='Пропустить']
+        if nodes:
+            x,y,r,b=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
+            shell('input','tap',str((x+r)//2),str((y+b)//2))
+            time.sleep(0.8)
+            print('Video guide shown and skipped')
+            return
+        time.sleep(1)
+
+skip_tour()
+
 for label, title in [('Классы','Классы'),('История','История'),('Аналитика','Аналитика'),('Настройки','Настройки'),('Журнал','Журнал')]:
     nodes = [n for n in screen().iter('node') if n.get('text')==label]
     assert nodes, label

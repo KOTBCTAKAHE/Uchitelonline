@@ -265,8 +265,16 @@ public class Journal extends Activity {
         // Шапка: приветствие, название раздела и быстрые кнопки
         LinearLayout header=box(true);
         header.setPadding(dp(18),dp(10),dp(14),dp(6));
+        LinearLayout topLine=box(false);
         greeting=label("",14,MUTED,true);
-        header.addView(greeting);
+        greeting.setMaxLines(2);
+        grow(topLine,greeting);
+        gap(topLine,8);
+        TextView watermark=label("Создано Самуэлем",10,MUTED,true);
+        watermark.setAlpha(.55f);
+        watermark.setLetterSpacing(0.03f);
+        topLine.addView(watermark);
+        header.addView(topLine);
         LinearLayout titleRow=box(false);
         heading=title("",28);
         heading.setLetterSpacing(-0.03f);
@@ -332,7 +340,7 @@ public class Journal extends Activity {
         gap(roster,10);
 
         LinearLayout tools=box(false);
-        search=field("Найти ученика","",InputType.TYPE_CLASS_TEXT);
+        search=field("Поиск","",InputType.TYPE_CLASS_TEXT);
         search.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.search,0,0,0);
         search.setCompoundDrawableTintList(ColorStateList.valueOf(MUTED));
         search.setCompoundDrawablePadding(dp(8));
@@ -401,6 +409,7 @@ public class Journal extends Activity {
         navigate(page);
         updates.check(false);
         if(state==null) welcome(stage);
+        if(state==null&&!db.getBoolean(Tour.SEEN,false)) stage.postDelayed(()->{if(!isFinishing())showTour();},2100);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
             public void onTextChanged(CharSequence s,int a,int b,int c) {}
@@ -500,7 +509,15 @@ public class Journal extends Activity {
         if(schedule!=null) schedule.removeCallbacks(tick);
         super.onPause();
     }
+    Tour tour;
+    void showTour() {
+        if(tour!=null&&tour.showing()) return;
+        hideSnack();
+        tour=new Tour(this);
+        tour.show(stage);
+    }
     @Override public void onBackPressed() {
+        if(tour!=null&&tour.showing()) {tour.close();return;}
         if(subPage) {preferences();return;}
         if(page!=0) {navigate(0);return;}
         super.onBackPressed();
@@ -527,7 +544,7 @@ public class Journal extends Activity {
         String hello=hour<5?"Доброй ночи":hour<12?"Доброе утро":hour<18?"Добрый день":"Добрый вечер";
         String name=teacher();
         greeting.setText(name.isEmpty()?hello:hello+", "+name);
-        greeting.setVisibility(page==0?View.VISIBLE:View.GONE);
+        greeting.setVisibility(page==0?View.VISIBLE:View.INVISIBLE);
     }
     void welcome(FrameLayout stage) {
         LinearLayout cover=box(true);
@@ -555,6 +572,10 @@ public class Journal extends Activity {
         cover.addView(who,-2,-2);
         gap(cover,8);
         cover.addView(today,-2,-2);
+        gap(cover,40);
+        TextView credit=label("Создано Самуэлем",13,MUTED,true);
+        credit.setAlpha(.75f);
+        cover.addView(credit,-2,-2);
         stage.addView(cover,-1,-1);
         if(android.animation.ValueAnimator.areAnimatorsEnabled()) {
             art.setScaleX(1.16f);
@@ -563,6 +584,7 @@ public class Journal extends Activity {
             reveal(hello,130);
             reveal(who,320);
             reveal(today,480);
+            reveal(credit,640);
         }
         Runnable dismiss=()->cover.animate().alpha(0).translationY(-dp(12)).setDuration(280)
             .withEndAction(()->stage.removeView(cover)).start();
@@ -1228,6 +1250,8 @@ public class Journal extends Activity {
         settings.addView(caption("Помощь"));
         LinearLayout help=card();
         pad(help,6,6);
+        help.addView(row(R.drawable.play,"Видеоинструкция","Как пользоваться приложением — за 1 минуту",this::showTour));
+        divider(help);
         help.addView(row(R.drawable.help,"Как отмечать учеников","Короткая памятка по перекличке и SMS",this::guide));
         settings.addView(help);
 
@@ -1235,7 +1259,11 @@ public class Journal extends Activity {
         LinearLayout updateBox=box(true);
         updates.panel(updateBox);
         settings.addView(updateBox);
-        gap(settings,10);
+        TextView credit=label("Учитель онлайн · Создано Самуэлем",13,MUTED,true);
+        credit.setGravity(Gravity.CENTER);
+        credit.setAlpha(.8f);
+        credit.setPadding(0,dp(18),0,dp(8));
+        settings.addView(credit,-1,-2);
     }
     void askName() {
         LinearLayout body=box(true);
