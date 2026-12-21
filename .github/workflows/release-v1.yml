@@ -1,0 +1,29 @@
+name: Release Uchitel v1.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v1.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download and verify the original APK
+        run: |
+          gh run download 50725111196 --name Uchitel-APK
+          echo '941b7e4b31a550329a483afbb1df1e7dbbea7186d1a5d306d9c6944b1753ee19  Uchitel.apk' | sha256sum -c -
+      - name: Publish Android release
+        run: |
+          gh release create v1.0.0 Uchitel.apk --target 74040b32e9e205aed69a3f6a4466cb64a45ed737 \
+            --title 'Учитель 1.0.0' --notes 'Скачайте **Uchitel.apk** в разделе Assets. Android 8.0 и новее.
+
+          Журнал посещаемости с фильтром по классам, архивом и отдельными SMS родителям отсутствующих учеников.
+
+          Это отладочная сборка. Сначала проверьте отправку на своём номере. Для SMS используется выбранная в телефоне SIM-карта и тариф оператора.'
