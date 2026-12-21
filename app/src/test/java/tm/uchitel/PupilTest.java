@@ -15,7 +15,11 @@ public class PupilTest {
         assertFalse(new Pupil("b","Имя","3Б","123;456789").valid());
     }
     @Test public void personalize() {
-        assertEquals("01.09.2026 на занятиях нет ученика: Анна А. (10Б).",a.message(day));
+        assertEquals("01.09.2026 • Анна А. (10Б) — нет в школе.",a.message(day,0));
+        assertEquals("01.09.2026 • Анна А. (10Б) — нет на уроке № 3.",a.message(day,3));
+        assertNotEquals(a.event(day,0),a.event(day,1));
+        assertNotEquals(a.event(day,2),a.event(day,3));
+        assertEquals(a.event(day,0),a.key(day));
         assertNotEquals(a.key(day),a.key(day.plusDays(1)));
     }
     @Test public void preventDuplicates() {

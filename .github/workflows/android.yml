@@ -29,3 +29,26 @@ jobs:
           name: Uchitel-APK
           path: Uchitel.apk
           if-no-files-found: error
+  publish:
+    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Release v1.1.0 ')
+    needs: apk
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Uchitel-APK
+      - name: Publish verified Android package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum Uchitel.apk
+          gh release create v1.1.0 Uchitel.apk --target "$GITHUB_SHA" --title 'Учитель 1.1.0' --notes 'Скачайте **Uchitel.apk** в разделе Assets.
+
+          • Отдельные вкладки классов и иллюстрации.
+          • Отметки «Нет в школе» на день и «Нет на уроке» для выбранного урока.
+          • Отдельные SMS родителям с учётом типа пропуска и номера урока.
+
+          Android 8+. Тестовая сборка устанавливается рядом с 1.0, данные между приложениями не переносятся. Сначала проверьте отправку на своём номере.'

@@ -22,9 +22,14 @@ final class Pupil {
 
     String key(LocalDate day) { return day + "/" + id; }
 
-    String message(LocalDate day) {
+    String event(LocalDate day,int lesson) {
+        return lesson==0?key(day):"lesson"+lesson+"/"+key(day);
+    }
+
+    String message(LocalDate day,int lesson) {
         return day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) +
-            " на занятиях нет ученика: " + name + " (" + group + ").";
+            " • " + name + " (" + group + ")" +
+            (lesson==0?" — нет в школе.":" — нет на уроке № "+lesson+".");
     }
 
     boolean eligible(LocalDate day, LocalDate today, boolean absent, String state) {
