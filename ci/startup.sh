@@ -18,3 +18,4 @@ adb shell am force-stop "$app"
 adb shell am start -W -n "$activity"
 sleep 4
 adb shell pidof "$app"
+python3 ci/filled.py

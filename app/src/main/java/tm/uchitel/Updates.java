@@ -51,7 +51,7 @@ final class Updates {
         a.grow(head,text);
         card.addView(head);
         a.gap(card,14);
-        card.addView(a.button("Проверить обновления",a.BLUE,a.WHITE,()->check(true)));
+        card.addView(a.button("Проверить обновления",a.PRIMARY,a.WHITE,()->check(true)));
         Switch auto=new Switch(a);
         auto.setText("Проверять раз в сутки");
         auto.setTextSize(15);
