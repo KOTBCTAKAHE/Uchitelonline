@@ -21,6 +21,21 @@ def skip_tour():
             return
         time.sleep(1)
 
+import base64,subprocess as sp
+def peek(name):
+    png=sp.run(['adb','exec-out','screencap','-p'],stdout=sp.PIPE,check=True).stdout
+    data=base64.b64encode(png).decode()
+    for i in range(0,len(data),3000): print('PEEK',name,i//3000,data[i:i+3000])
+time.sleep(2)
+for k in range(9):
+    time.sleep(2.6 if k else 1.0)
+    peek('tour%d'%k)
+    nodes=[n for n in screen().iter('node') if n.get('text') in ('Далее  ›','Начать работу')]
+    if nodes:
+        x,y,r,b=map(int,re.findall(r'\d+',nodes[0].get('bounds')))
+        shell('input','tap',str((x+r)//2),str((y+b)//2))
+time.sleep(1)
+peek('journal')
 skip_tour()
 
 for label, title in [('Классы','Классы'),('История','История'),('Аналитика','Аналитика'),('Настройки','Настройки'),('Журнал','Журнал')]:
@@ -98,3 +113,4 @@ find(screen(),'Новый ученик')
 capture('night')
 shell('input','keyevent','4')
 print('Dark mode and screenshots passed')
+peek('night')
