@@ -46,7 +46,9 @@ public class Journal extends Activity {
         }
     };
     boolean syncLesson() {
-        if(page!=0 || !automatic) return false;
+        if(page!=0) return false;
+        if(!day.equals(LocalDate.now())) automatic=true;
+        if(!automatic) return false;
         java.time.LocalDateTime now=java.time.LocalDateTime.now();
         int minute=Schedule.minute(now.toLocalTime());
         int next=Schedule.selected(minute), nextShift=Schedule.shift(minute);
@@ -62,6 +64,12 @@ public class Journal extends Activity {
         return true;
     }
     void updateSchedule() {
+        if(page==0&&!Daily.schoolDay(LocalDate.now())) {
+            schedule.setText("Сегодня выходной");
+            lessonButton.setVisibility(View.GONE);
+            return;
+        }
+        lessonButton.setVisibility(View.VISIBLE);
         String live=Schedule.status(Schedule.minute(java.time.LocalTime.now()));
         schedule.setText(page==0&&automatic?live:shift+"-я смена · "+Schedule.range(shift,lesson)+" · Вручную");
         lessonButton.setText("Урок "+lesson+" ▾");
@@ -198,15 +206,21 @@ public class Journal extends Activity {
         clock.setLetterSpacing(-0.04f);
         clock.setTextColor(INK);
         timeBox.addView(clock);
-        calendar=label("",14,INK,true);
-        timeBox.addView(calendar);
+
         hero.addView(timeBox,-1,-1);
-        hero.setOnClickListener(v->pickDay());
+
         week=new HorizontalScrollView(this);
         week.setHorizontalScrollBarEnabled(false);
         days=box(false);
         week.addView(days);
         content.addView(week);
+        historyMode=button("",TINT,BLUE,()->{
+            byLesson=!byLesson;
+            onlyAbsent=false;
+            search.setText("");
+            reset();
+        });
+        content.addView(historyMode);
         tabStrip=new HorizontalScrollView(this);
         tabStrip.setHorizontalScrollBarEnabled(false);
         tabs=box(false);
@@ -247,6 +261,11 @@ public class Journal extends Activity {
         gap(tools,8);
         absentFilter=button("Нет",WHITE,INK,()->{onlyAbsent=!onlyAbsent;render();});
         tools.addView(absentFilter);
+        gap(tools,6);
+        sortButton=button("Сортировка",TINT,BLUE,this::chooseSort);
+        sortButton.setTextSize(13);
+        pad(sortButton,7,5);
+        tools.addView(sortButton);
         roster=box(true);
         gap(roster,8);
         roster.addView(tools);
@@ -284,6 +303,7 @@ public class Journal extends Activity {
         }
         root.addView(nav);
         setContentView(stage);
+        sortPupils();
         rebuildTabs();
         updates=new Updates(this);
         navigate(page);
@@ -324,7 +344,7 @@ public class Journal extends Activity {
     final ImageView[] navIcons=new ImageView[names.length];
     final TextView[] navLabels=new TextView[names.length];
     int page;
-    TextView heading,add,calendar,here,awayCount,simChoice,totalCount;
+    TextView heading,add,here,awayCount,simChoice,totalCount;
     HorizontalScrollView week;
     LinearLayout days;
     Updates updates;
@@ -421,6 +441,11 @@ public class Journal extends Activity {
     }
     void navigate(int next) {
         if(next==0 && page!=0) automatic=true;
+        if(next==2) {
+            if(page!=2) day=LocalDate.now();
+            day=Daily.latest(day);
+            byLesson=false;
+        }
         page=next;
         for(int i=0;i<items.length;i++) {
             LinearLayout item=items[i];
@@ -430,8 +455,9 @@ public class Journal extends Activity {
             navLabels[i].setTextColor(i==page?BLUE:MUTED);
         }
         heading.setText(page==3?"Настройки SMS":page==4?"Учитель онлайн":names[page]);
-        date.setVisibility(page==0||page==2?View.VISIBLE:View.GONE);
+        date.setVisibility(page==2?View.VISIBLE:View.GONE);
         week.setVisibility(date.getVisibility());
+        historyMode.setVisibility(date.getVisibility());
         add.setVisibility(page<2?View.VISIBLE:View.GONE);
         hero.setVisibility(page==0?View.VISIBLE:View.GONE);
         stats.setVisibility(page==0||page==2?View.VISIBLE:View.GONE);
@@ -554,9 +580,9 @@ public class Journal extends Activity {
         days.removeAllViews();
         days.setPadding(0,dp(8),0,dp(12));
         LocalDate first=day.minusDays(day.getDayOfWeek().getValue()-1);
-        String[] shortNames={"Пон","Вто","Сре","Чет","Пят","Суб","Вос"};
+        String[] shortNames={"Пон","Вто","Сре","Чет","Пят","Суб"};
         int width=Math.max(dp(48),(getResources().getDisplayMetrics().widthPixels-dp(52))/6);
-        for(int i=0;i<7;i++) {
+        for(int i=0;i<6;i++) {
             LocalDate value=first.plusDays(i);
             boolean selected=value.equals(day);
             LinearLayout cell=box(true);
@@ -570,12 +596,11 @@ public class Journal extends Activity {
             cell.setSelected(selected);
             cell.setFocusable(true);
             cell.setContentDescription(value.format(DateTimeFormatter.ofPattern("EEEE, d MMMM",ru)));
-            cell.setOnClickListener(v->{
-                if(value.isAfter(LocalDate.now())) {toast("Будущие даты недоступны");return;}
-                day=value; automatic=day.equals(LocalDate.now()); syncLesson(); reset();
-            });
+            cell.setEnabled(!value.isAfter(today));
+            cell.setAlpha(cell.isEnabled()?1f:0.4f);
+            cell.setOnClickListener(v->selectDay(value));
             days.addView(cell,width,dp(64));
-            if(i<6) gap(days,6);
+            if(i<5) gap(days,6);
             if(selected) week.post(()->week.scrollTo(Math.max(0,cell.getRight()-week.getWidth()),0));
         }
     }
@@ -583,13 +608,128 @@ public class Journal extends Activity {
         super.onActivityResult(request,result,data);
         if(request==Updates.PERMISSION && updates!=null) updates.resumeInstall();
     }
+    boolean byLesson=false;
+    TextView historyMode,sortButton;
+    boolean daily() {return page==2&&!byLesson;}
+    void selectDay(LocalDate value) {
+        if(!Daily.schoolDay(value)||value.isAfter(LocalDate.now())) return;
+        day=value;
+        byLesson=false;
+        onlyAbsent=false;
+        search.setText("");
+        reset();
+        reveal(list,0);
+    }
     void pickDay() {
-        DatePickerDialog d=new DatePickerDialog(this,(v,y,m,n)->{
-            day=LocalDate.of(y,m+1,n); automatic=day.equals(LocalDate.now()); syncLesson(); reset();
-        },day.getYear(),day.getMonthValue()-1,day.getDayOfMonth());
-        d.getDatePicker().setMaxDate(System.currentTimeMillis());
-        d.setButton(DialogInterface.BUTTON_NEUTRAL,"Сегодня",(dialog,i)->{day=LocalDate.now();automatic=true;syncLesson();reset();});
-        d.show();
+        LinearLayout panel=box(true);
+        pad(panel,10,8);
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(panel);
+        AlertDialog dialog=new AlertDialog.Builder(this).setView(viewport)
+            .setNegativeButton("Закрыть",null)
+            .setPositiveButton("К последней дате",(d,i)->selectDay(Daily.latest(LocalDate.now()))).create();
+        month(panel,dialog,day.withDayOfMonth(1));
+        dialog.show();
+    }
+    void month(LinearLayout panel,AlertDialog dialog,LocalDate first) {
+        panel.removeAllViews();
+        LinearLayout top=box(false);
+        top.addView(button("‹",TINT,BLUE,()->month(panel,dialog,first.minusMonths(1))));
+        TextView title=label(first.format(DateTimeFormatter.ofPattern("LLLL yyyy",ru)),17,INK,true);
+        title.setGravity(Gravity.CENTER);
+        grow(top,title);
+        TextView next=button("›",TINT,BLUE,()->month(panel,dialog,first.plusMonths(1)));
+        next.setEnabled(!first.plusMonths(1).isAfter(LocalDate.now()));
+        next.setAlpha(next.isEnabled()?1f:0.3f);
+        top.addView(next);
+        panel.addView(top);
+        LinearLayout labels=box(false);
+        for(String name:new String[]{"Пн","Вт","Ср","Чт","Пт","Сб"}) {
+            TextView t=label(name,14,MUTED,true);
+            t.setGravity(Gravity.CENTER);
+            pad(t,0,10);
+            grow(labels,t);
+        }
+        panel.addView(labels);
+        LocalDate start=first.minusDays(first.getDayOfWeek().getValue()-1);
+        if(!Daily.schoolDay(first)) start=first.plusDays(1);
+        for(;!start.isAfter(first.plusMonths(1).minusDays(1));start=start.plusWeeks(1)) {
+            LinearLayout row=box(false);
+            for(int i=0;i<6;i++) {
+                LocalDate value=start.plusDays(i);
+                boolean chosen=value.equals(day);
+                TextView cell=button(value.getMonth()==first.getMonth()?""+value.getDayOfMonth():"",
+                    chosen?BLUE:WHITE,chosen?WHITE:INK,()->{dialog.dismiss();selectDay(value);});
+                pad(cell,0,0);
+                cell.setEnabled(value.getMonth()==first.getMonth()&&!value.isAfter(LocalDate.now()));
+                if(!cell.isEnabled()) cell.setAlpha(.28f);
+                grow(row,cell);
+            }
+            panel.addView(row);
+        }
+    }
+    void sortPupils() {
+        pupils.sort(Daily.order(db.getBoolean("senior",true),db.getBoolean("reverseName",false)));
+    }
+    void chooseSort() {
+        boolean[] flags={db.getBoolean("senior",true),db.getBoolean("reverseName",false)};
+        LinearLayout body=box(true);
+        pad(body,18,8);
+        for(int i=0;i<2;i++) {
+            int index=i;
+            body.addView(label(i==0?"Порядок классов":"Фамилии внутри класса",15,MUTED,true));
+            RadioGroup options=new RadioGroup(this);
+            String[] labels=i==0?new String[]{"Сначала старшие","Сначала младшие"}:new String[]{"От Я до А","От А до Я"};
+            for(int n=0;n<2;n++) {
+                RadioButton b=new RadioButton(this);
+                b.setId(View.generateViewId());
+                b.setText(labels[n]);
+                b.setMinHeight(dp(44));
+                options.addView(b);
+                if(flags[i]==(n==0)) options.check(b.getId());
+            }
+            options.setOnCheckedChangeListener((v,id)->flags[index]=id==v.getChildAt(0).getId());
+            body.addView(options);
+        }
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(body);
+        new AlertDialog.Builder(this).setTitle("Сортировка").setView(viewport)
+            .setNegativeButton("Отмена",null).setPositiveButton("Применить",(d,i)->{
+                db.edit().putBoolean("senior",flags[0]).putBoolean("reverseName",flags[1]).apply();
+                sortPupils();
+                rebuildTabs();
+                reset();
+                if(!daily()) tabStrip.post(()->tabStrip.scrollTo(0,0));
+            }).show();
+    }
+    void renderDay() {
+        int count=0;
+        String previous="";
+        TextView heading=label("",17,INK,true);
+        pad(heading,4,10);
+        list.addView(heading);
+        for(Pupil p:pupils) {
+            if(!p.name.toLowerCase(ru).contains(query)) continue;
+            String detail=Daily.details(p,day,key->db.getBoolean("away/"+key,false));
+            if(detail.isEmpty()) continue;
+            if(!previous.equals(p.group)) {
+                previous=p.group;
+                TextView section=label(p.group+" класс",16,BLUE,true);
+                pad(section,4,8);
+                list.addView(section);
+            }
+            count++;
+            LinearLayout row=box(true);
+            paint(row,TILE,15);
+            pad(row,14,12);
+            row.addView(label(p.name,17,INK,true));
+            gap(row,4);
+            row.addView(label(detail,14,MUTED,false));
+            list.addView(row);
+            gap(list,6);
+        }
+        heading.setText((query.isEmpty()?"Отсутствовали":"Найдено")+" · "+count);
+        if(count==0) list.addView(label(query.isEmpty()?"За этот день нет отметок об отсутствии":"Никого не нашли",16,MUTED,false));
     }
     ImageView art(int resource) {
         ImageView image=new ImageView(this);
@@ -626,6 +766,7 @@ public class Journal extends Activity {
         }
     }
     void pickLesson() {
+        if(!Daily.schoolDay(day)) return;
         boolean live=page==0 && day.equals(LocalDate.now());
         int offset=live?1:0;
         String[] choices=new String[2*Schedule.COUNT+offset];
@@ -680,10 +821,17 @@ public class Journal extends Activity {
         queue.clear();
         int total=0, away=0;
         LocalDate today=LocalDate.now();
-        tabStrip.setVisibility(page>=3||pupils.isEmpty()?View.GONE:View.VISIBLE);
-        calendar.setText(today.format(DateTimeFormatter.ofPattern("EEE, d MMMM",ru)));
-        date.setText(day.format(DateTimeFormatter.ofPattern("d MMM",ru)));
-        drawWeek(today);
+        boolean overview=daily();
+        historyMode.setText(overview?"Все классы · открыть по урокам  ›":"‹  Все отсутствующие за день");
+        tabStrip.setVisibility(page>=3||overview||pupils.isEmpty()?View.GONE:View.VISIBLE);
+        stats.setVisibility(page==0||(page==2&&!overview)?View.VISIBLE:View.GONE);
+        filters.setVisibility(stats.getVisibility());
+        absentFilter.setVisibility(page==1||overview?View.GONE:View.VISIBLE);
+        if(page==2) {
+            date.setText(day.format(DateTimeFormatter.ofPattern("d MMM yyyy",ru)));
+            drawWeek(today);
+        }
+        if(overview) {renderDay();return;}
         updateSchedule();
         paint(absentFilter,onlyAbsent?ROSE:TILE,15);
         absentFilter.setText(onlyAbsent?"✓ Нет":"Нет");
@@ -724,6 +872,8 @@ public class Journal extends Activity {
             String title=!missing?"Здесь":school?"Нет в школе":"Нет на уроке";
             TextView mark=button(title,!missing?MINT:school?ROSE:0xffffedc5,
                 !missing?GREEN:school?RED:0xff80500d,()->markAttendance(p));
+            mark.setEnabled(Daily.schoolDay(day));
+            if(!Daily.schoolDay(day)) mark.setText("Выходной");
             mark.setTextSize(14);
             pad(mark,9,6);
             mark.setContentDescription(p.name+", "+title+". Изменить отметку");
@@ -748,6 +898,7 @@ public class Journal extends Activity {
                 list.addView(tip);
             }
         }
+        if(!Daily.schoolDay(day)) {send.setText("Сегодня выходной");send.setEnabled(false);send.setAlpha(.55f);return;}
         boolean active=!queue.isEmpty();
         send.setText(!day.equals(today)?"Архив • выбрать сегодня":active?"Проверить SMS  ·  "+queue.size():away==0?"Отметьте отсутствующих":"Новых SMS нет");
         send.setEnabled(active||!day.equals(today));
@@ -755,9 +906,7 @@ public class Journal extends Activity {
     }
 
     void save() {
-        Collator order=Collator.getInstance(ru);
-        pupils.sort(Comparator.comparingInt((Pupil p)->p.group.length())
-            .thenComparing(p->p.group,order).thenComparing(p->p.name,order));
+        sortPupils();
         JSONArray data=new JSONArray();
         boolean found=false;
         for(Pupil p:pupils) {
@@ -837,6 +986,7 @@ public class Journal extends Activity {
     }
     void review() {
         if(syncLesson()) {render();toast("Урок сменился. Проверьте список.");return;}
+        if(!Daily.schoolDay(day)) return;
         if(!day.equals(LocalDate.now())) {day=LocalDate.now();automatic=true;syncLesson();reset();return;}
         render();
         if(queue.isEmpty()) return;
