@@ -6,15 +6,17 @@ android {
     compileSdk 35
     buildToolsVersion '35.0.0'
     defaultConfig {
-        applicationId 'tm.uchitel.campus22'
+        applicationId 'tm.uchitel.online'
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName '2.2.0'
+        versionCode 6
+        versionName '3.0.0'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
 }
-dependencies { testImplementation 'junit:junit:4.13.2' }
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    testImplementation 'junit:junit:4.13.2' }

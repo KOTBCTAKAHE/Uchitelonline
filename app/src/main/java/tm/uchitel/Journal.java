@@ -20,8 +20,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 public class Journal extends Activity {
-    static final int PAPER=0xfff2f4f9, INK=0xff14233e, GREEN=0xff007252, MINT=0xffdcf7ee,
-        MUTED=0xff58667e, WHITE=Color.WHITE, RED=0xffba332c, ROSE=0xffffe8e7;
+    static final int PAPER=0xffffffff, INK=0xff151619, GREEN=0xff08775b, MINT=0xffe1f6ed,
+        MUTED=0xff70747e, WHITE=Color.WHITE, RED=0xffbc372e, ROSE=0xffffe7e5, TILE=0xfff6f7f8;
     final Locale ru = new Locale("ru");
     final ArrayList<Pupil> pupils = new ArrayList<>();
     final ArrayList<Pupil> queue = new ArrayList<>();
@@ -64,7 +64,7 @@ public class Journal extends Activity {
     void updateSchedule() {
         String live=Schedule.status(Schedule.minute(java.time.LocalTime.now()));
         schedule.setText(page==0&&automatic?live:shift+"-я смена · "+Schedule.range(shift,lesson)+" · Вручную");
-        lessonButton.setText((page==0&&automatic?"Авто · ":"")+"Урок "+lesson+" ▾");
+        lessonButton.setText("Урок "+lesson+" ▾");
     }
     ScrollView scroll;
     AlertDialog preview;
@@ -120,7 +120,7 @@ public class Journal extends Activity {
         e.setHintTextColor(MUTED);
         e.setTextSize(16);
         e.setMinHeight(dp(48));
-        paint(e,PAPER,12);
+        paint(e,0xffedf0f5,12);
         pad(e,12,9);
         return e;
     }
@@ -157,7 +157,7 @@ public class Journal extends Activity {
         FrameLayout stage=new FrameLayout(this);
         LinearLayout root=box(true);
         root.setBackgroundColor(PAPER);
-        pad(root,14,7);
+        pad(root,11,5);
         stage.addView(root);
         LinearLayout header=box(false);
         heading=label("",28,INK,true);
@@ -165,6 +165,15 @@ public class Journal extends Activity {
         heading.setLetterSpacing(-0.035f);
         grow(header,heading);
         add=button("＋ Ученик",TINT,BLUE,()->form(null));
+        date=button("Дата",TINT,BLUE,this::pickDay);
+        pad(date,8,4);
+        date.setTextSize(14);
+        date.setCompoundDrawablesWithIntrinsicBounds(R.drawable.calendar,0,0,0);
+        date.setCompoundDrawablePadding(dp(5));
+        header.addView(date);
+        gap(header,6);
+        pad(add,8,4);
+        add.setTextSize(14);
         header.addView(add);
         root.addView(header);
         gap(root,6);
@@ -174,7 +183,7 @@ public class Journal extends Activity {
         scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         hero=new FrameLayout(this);
-        paint(hero,TINT,24);
+        paint(hero,TINT,15);
         hero.setClipToOutline(true);
         ImageView banner=art(R.drawable.campus);
         banner.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -184,7 +193,7 @@ public class Journal extends Activity {
         TextClock clock=new TextClock(this);
         clock.setFormat12Hour("HH:mm");
         clock.setFormat24Hour("HH:mm");
-        clock.setTextSize(34);
+        clock.setTextSize(27);
         clock.setTypeface(Typeface.DEFAULT_BOLD);
         clock.setLetterSpacing(-0.04f);
         clock.setTextColor(INK);
@@ -193,37 +202,47 @@ public class Journal extends Activity {
         timeBox.addView(calendar);
         hero.addView(timeBox,-1,-1);
         hero.setOnClickListener(v->pickDay());
-        content.addView(hero,-1,dp(Math.max(100,Math.min(160,(getResources().getConfiguration().screenWidthDp-28)/3))));
+        week=new HorizontalScrollView(this);
+        week.setHorizontalScrollBarEnabled(false);
+        days=box(false);
+        week.addView(days);
+        content.addView(week);
         tabStrip=new HorizontalScrollView(this);
         tabStrip.setHorizontalScrollBarEnabled(false);
         tabs=box(false);
         tabStrip.addView(tabs);
-        content.addView(tabStrip);
         stats=box(false);
-        ring=new Ring();
-        stats.addView(ring,dp(82),dp(82));
-        gap(stats,8);
-        here=counter("В классе",MINT,GREEN);
-        gap(stats,8);
-        awayCount=counter("Нет",ROSE,RED);
+        paint(stats,TILE,15);
+        pad(stats,0,2);
+        totalCount=counter("Всего",TILE,INK);
+        divider(stats);
+        here=counter("В классе",TILE,INK);
+        divider(stats);
+        awayCount=counter("Нет",TILE,INK);
         content.addView(stats);
         filters=box(true);
         gap(filters,10);
         LinearLayout line=box(false);
-        date=button("",WHITE,BLUE,this::pickDay);
-        grow(line,date);
-        gap(line,6);
-        lessonButton=button("",WHITE,INK,this::pickLesson);
-        line.addView(lessonButton);
-        filters.addView(line);
+        paint(line,TINT,15);
+        pad(line,10,9);
+        ring=new Ring();
+        line.addView(ring,dp(52),dp(52));
+        gap(line,8);
         schedule=label("",14,BLUE,true);
-        schedule.setGravity(Gravity.CENTER);
-        pad(schedule,2,6);
-        filters.addView(schedule);
+        grow(line,schedule);
+        gap(line,4);
+        lessonButton=button("",BLUE,WHITE,this::pickLesson);
+        pad(lessonButton,10,4);
+        line.addView(lessonButton);
+        line.setOnClickListener(v->pickLesson());
+        filters.addView(line);
+        gap(filters,10);
         content.addView(filters);
+        content.addView(hero,-1,dp(Math.max(86,Math.min(140,(getResources().getConfiguration().screenWidthDp-22)/4))));
+        content.addView(tabStrip);
         LinearLayout tools=box(false);
         search=field("Поиск по имени","",InputType.TYPE_CLASS_TEXT);
-        paint(search,WHITE,16);
+        paint(search,TILE,11);
         grow(tools,search);
         gap(tools,8);
         absentFilter=button("Нет",WHITE,INK,()->{onlyAbsent=!onlyAbsent;render();});
@@ -242,17 +261,19 @@ public class Journal extends Activity {
         gap(root,7);
         LinearLayout nav=box(false);
         paint(nav,WHITE,26);
-        nav.setElevation(dp(2));
+        nav.setElevation(dp(1));
         pad(nav,4,4);
-        int[] icons={R.drawable.journal,R.drawable.people,R.drawable.history,R.drawable.mail};
-        for(int i=0;i<4;i++) {
+        int[] icons={R.drawable.journal,R.drawable.people,R.drawable.history,R.drawable.mail,R.drawable.update};
+        for(int i=0;i<items.length;i++) {
             final int index=i;
             LinearLayout item=box(true);
             item.setGravity(Gravity.CENTER);
             pad(item,0,5);
             ImageView icon=art(icons[i]);
-            item.addView(icon,dp(23),dp(23));
-            TextView title=label(names[i],12,MUTED,true);
+            pad(icon,7,7);
+            item.addView(icon,dp(36),dp(36));
+            gap(item,4);
+            TextView title=label(names[i],11,MUTED,true);
             item.addView(title,-2,-2);
             item.setOnClickListener(v->navigate(index));
             item.setFocusable(true);
@@ -262,7 +283,9 @@ public class Journal extends Activity {
         root.addView(nav);
         setContentView(stage);
         rebuildTabs();
+        updates=new Updates(this);
         navigate(page);
+        updates.check(false);
         if(state==null) welcome(stage);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
@@ -293,11 +316,15 @@ public class Journal extends Activity {
         if(schedule!=null) schedule.removeCallbacks(tick);
         super.onPause();
     }
-    static final int BLUE=0xff0065d9,TINT=0xffe6f0ff;
-    final String[] names={"Журнал","Классы","История","SMS"};
-    final LinearLayout[] items=new LinearLayout[4];
+    static final int BLUE=0xff3979ed,TINT=0xffeff4ff;
+    final String[] names={"Журнал","Классы","История","SMS","Ещё"};
+    final LinearLayout[] items=new LinearLayout[5];
     int page;
-    TextView heading,add,calendar,here,awayCount,simChoice;
+    TextView heading,add,calendar,here,awayCount,simChoice,totalCount;
+    HorizontalScrollView week;
+    LinearLayout days;
+    Updates updates;
+    LocalDate paintedDay,paintedToday;
     LinearLayout stats,filters,roster,settings;
     FrameLayout hero;
     Ring ring;
@@ -347,8 +374,8 @@ public class Journal extends Activity {
         LinearLayout card=box(true);
         card.setGravity(Gravity.CENTER);
         paint(card,bg,20);
-        pad(card,3,10);
-        TextView number=label("0",26,color,true);
+        pad(card,3,7);
+        TextView number=label("0",19,color,true);
         number.setTypeface(Typeface.DEFAULT_BOLD);
         card.addView(number,-2,-2);
         card.addView(label(caption,13,color,true),-2,-2);
@@ -375,7 +402,7 @@ public class Journal extends Activity {
         @Override protected void onDraw(Canvas c) {
             float s=getWidth()/2f,r=s-dp(6);
             brush.setStyle(Paint.Style.STROKE);
-            brush.setStrokeWidth(dp(8));
+            brush.setStrokeWidth(dp(5));
             brush.setColor(target<0?0xffdce2ed:0xffff897e);
             c.drawCircle(s,s,r,brush);
             brush.setColor(0xff00ac80);
@@ -383,7 +410,7 @@ public class Journal extends Activity {
             brush.setStyle(Paint.Style.FILL);
             brush.setColor(INK);
             brush.setTypeface(Typeface.DEFAULT_BOLD);
-            brush.setTextSize(dp(17));
+            brush.setTextSize(dp(12));
             brush.setTextAlign(Paint.Align.CENTER);
             c.drawText(target<0?"—":Math.round(fraction*100)+"%",s,s-(brush.ascent()+brush.descent())/2,brush);
         }
@@ -393,24 +420,27 @@ public class Journal extends Activity {
         page=next;
         for(int i=0;i<4;i++) {
             LinearLayout item=items[i];
-            paint(item,i==page?TINT:WHITE,22);
+            paint(item.getChildAt(0),i==page?BLUE:0xffefeff2,10);
             item.setSelected(i==page);
-            ((ImageView)item.getChildAt(0)).setColorFilter(i==page?BLUE:MUTED);
+            ((ImageView)item.getChildAt(0)).setColorFilter(i==page?WHITE:0xff8a91a1);
             ((TextView)item.getChildAt(1)).setTextColor(i==page?BLUE:MUTED);
         }
-        heading.setText(page==3?"Настройки SMS":names[page]);
+        heading.setText(page==3?"Настройки SMS":page==4?"Учитель онлайн":names[page]);
+        date.setVisibility(page==0||page==2?View.VISIBLE:View.GONE);
+        week.setVisibility(date.getVisibility());
         add.setVisibility(page<2?View.VISIBLE:View.GONE);
         hero.setVisibility(page==0?View.VISIBLE:View.GONE);
         stats.setVisibility(page==0||page==2?View.VISIBLE:View.GONE);
         filters.setVisibility(stats.getVisibility());
-        roster.setVisibility(page==3?View.GONE:View.VISIBLE);
-        settings.setVisibility(page==3?View.VISIBLE:View.GONE);
+        roster.setVisibility(page>=3?View.GONE:View.VISIBLE);
+        settings.setVisibility(page>=3?View.VISIBLE:View.GONE);
         send.setVisibility(page==0?View.VISIBLE:View.GONE);
         absentFilter.setVisibility(page==1?View.GONE:View.VISIBLE);
         onlyAbsent=false;
         syncLesson();
         search.setText("");
         if(page==3) smsSettings();
+        if(page==4) updates.panel(settings);
         reset();
         reveal(scroll,0);
     }
@@ -438,7 +468,7 @@ public class Journal extends Activity {
     void editor(boolean school) {
         String key=school?"schoolText":"lessonText", original=Pupil.template(school?0:1);
         LinearLayout card=box(true);
-        paint(card,WHITE,20);
+        paint(card,TILE,16);
         pad(card,14,14);
         card.addView(label(school?"Нет в школе":"Нет на уроке",17,INK,true));
         gap(card,10);
@@ -508,6 +538,47 @@ public class Journal extends Activity {
             }).show();
     }
     void reset() { scroll.scrollTo(0,0);render(); }
+    void divider(LinearLayout parent) {
+        View line=new View(this);
+        line.setBackgroundColor(0xffe1e3e7);
+        parent.addView(line,dp(1),dp(30));
+    }
+    void drawWeek(LocalDate today) {
+        if(day.equals(paintedDay)&&today.equals(paintedToday)) return;
+        paintedDay=day;
+        paintedToday=today;
+        days.removeAllViews();
+        days.setPadding(0,dp(8),0,dp(12));
+        LocalDate first=day.minusDays(day.getDayOfWeek().getValue()-1);
+        String[] shortNames={"Пон","Вто","Сре","Чет","Пят","Суб","Вос"};
+        int width=Math.max(dp(48),(getResources().getDisplayMetrics().widthPixels-dp(52))/6);
+        for(int i=0;i<7;i++) {
+            LocalDate value=first.plusDays(i);
+            boolean selected=value.equals(day);
+            LinearLayout cell=box(true);
+            cell.setGravity(Gravity.CENTER);
+            paint(cell,selected?BLUE:TILE,9);
+            TextView number=label(String.valueOf(value.getDayOfMonth()),19,selected?WHITE:INK,true);
+            number.setTypeface(Typeface.DEFAULT_BOLD);
+            cell.addView(number,-2,-2);
+            gap(cell,2);
+            cell.addView(label(shortNames[i],15,selected?WHITE:INK,false),-2,-2);
+            cell.setSelected(selected);
+            cell.setFocusable(true);
+            cell.setContentDescription(value.format(DateTimeFormatter.ofPattern("EEEE, d MMMM",ru)));
+            cell.setOnClickListener(v->{
+                if(value.isAfter(LocalDate.now())) {toast("Будущие даты недоступны");return;}
+                day=value; automatic=day.equals(LocalDate.now()); syncLesson(); reset();
+            });
+            days.addView(cell,width,dp(64));
+            if(i<6) gap(days,6);
+            if(selected) week.post(()->week.scrollTo(Math.max(0,cell.getRight()-week.getWidth()),0));
+        }
+    }
+    @Override protected void onActivityResult(int request,int result,Intent data) {
+        super.onActivityResult(request,result,data);
+        if(request==Updates.PERMISSION && updates!=null) updates.resumeInstall();
+    }
     void pickDay() {
         DatePickerDialog d=new DatePickerDialog(this,(v,y,m,n)->{
             day=LocalDate.of(y,m+1,n); automatic=day.equals(LocalDate.now()); syncLesson(); reset();
@@ -533,7 +604,7 @@ public class Journal extends Activity {
         tabs.setPadding(0,dp(10),0,dp(10));
         for(String g:groups) {
             boolean active=g.equals(group);
-            TextView t=button(g,active?BLUE:WHITE,active?WHITE:INK,()->{
+            TextView t=button(g,active?BLUE:TILE,active?WHITE:INK,()->{
                 group=g;
                 onlyAbsent=false;
                 search.setText("");
@@ -542,7 +613,8 @@ public class Journal extends Activity {
                 reveal(list,0);
             });
             t.setSelected(active);
-            t.setMinWidth(dp(68));
+            t.setMinHeight(dp(40));
+            t.setMinWidth(dp(60));
             t.setTextSize(17);
             tabs.addView(t);
             gap(tabs,7);
@@ -604,11 +676,12 @@ public class Journal extends Activity {
         queue.clear();
         int total=0, away=0;
         LocalDate today=LocalDate.now();
-        tabStrip.setVisibility(page==3||pupils.isEmpty()?View.GONE:View.VISIBLE);
+        tabStrip.setVisibility(page>=3||pupils.isEmpty()?View.GONE:View.VISIBLE);
         calendar.setText(today.format(DateTimeFormatter.ofPattern("EEE, d MMMM",ru)));
-        date.setText(day.format(DateTimeFormatter.ofPattern(day.equals(today)?"'Сегодня,' d MMM":"d MMM yyyy",ru))+" ▾");
+        date.setText(day.format(DateTimeFormatter.ofPattern("d MMM",ru)));
+        drawWeek(today);
         updateSchedule();
-        paint(absentFilter,onlyAbsent?ROSE:WHITE,15);
+        paint(absentFilter,onlyAbsent?ROSE:TILE,15);
         absentFilter.setText(onlyAbsent?"✓ Нет":"Нет");
         absentFilter.setTextColor(onlyAbsent?RED:INK);
         for(Pupil p:pupils) {
@@ -620,7 +693,7 @@ public class Journal extends Activity {
             if(p.eligible(day,today,missing,status)) queue.add(p);
             if((onlyAbsent&&!missing)||!p.name.toLowerCase(ru).contains(query)) continue;
             LinearLayout row=box(false);
-            paint(row,WHITE,17);
+            paint(row,TILE,15);
             pad(row,10,9);
             TextView badge=button(p.name.substring(0,p.name.offsetByCodePoints(0,1)).toUpperCase(ru),
                 total%2==0?0xffefeaff:TINT,INK,()->form(p));
@@ -654,6 +727,7 @@ public class Journal extends Activity {
             list.addView(row);
             gap(list,8);
         }
+        totalCount.setText(Integer.toString(total));
         ring.update(total-away,total);
         here.setText(Integer.toString(total-away));
         awayCount.setText(Integer.toString(away));
