@@ -20,8 +20,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 public class Journal extends Activity {
-    static final int PAPER=0xfff9f6ee, INK=0xff113f3b, GREEN=0xff115c50, MINT=0xffd9f4e7,
-        MUTED=0xff516a64, WHITE=Color.WHITE, RED=0xffa23624, ROSE=0xffffe5db;
+    static final int PAPER=0xfff2f4f9, INK=0xff14233e, GREEN=0xff007252, MINT=0xffdcf7ee,
+        MUTED=0xff58667e, WHITE=Color.WHITE, RED=0xffba332c, ROSE=0xffffe8e7;
     final Locale ru = new Locale("ru");
     final ArrayList<Pupil> pupils = new ArrayList<>();
     final ArrayList<Pupil> queue = new ArrayList<>();
@@ -30,7 +30,7 @@ public class Journal extends Activity {
     String group = "", query = "";
     boolean onlyAbsent;
     LinearLayout list;
-    TextView date, summary, lessonButton, absentFilter, send;
+    TextView date, lessonButton, absentFilter, send;
     HorizontalScrollView tabStrip;
     LinearLayout tabs;
     EditText search;
@@ -120,64 +120,113 @@ public class Journal extends Activity {
             finish();
             return;
         }
+        if(state!=null) page=state.getInt("page",0);
+        FrameLayout stage=new FrameLayout(this);
         LinearLayout root=box(true);
         root.setBackgroundColor(PAPER);
-        pad(root,16,10);
+        pad(root,14,7);
+        stage.addView(root);
         LinearLayout header=box(false);
-        grow(header,label("Мой журнал",25,INK,true));
-        header.addView(button("＋ Ученик",GREEN,WHITE,()->form(null)));
+        heading=label("",28,INK,true);
+        heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setLetterSpacing(-0.035f);
+        grow(header,heading);
+        add=button("＋ Ученик",TINT,BLUE,()->form(null));
+        header.addView(add);
         root.addView(header);
-        gap(root,12);
+        gap(root,6);
+        scroll=new ScrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout content=box(true);
+        scroll.addView(content);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        hero=new FrameLayout(this);
+        paint(hero,TINT,24);
+        hero.setClipToOutline(true);
+        ImageView banner=art(R.drawable.campus);
+        banner.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        hero.addView(banner,-1,-1);
+        LinearLayout timeBox=box(true);
+        pad(timeBox,16,6);
+        TextClock clock=new TextClock(this);
+        clock.setFormat12Hour("HH:mm");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextSize(34);
+        clock.setTypeface(Typeface.DEFAULT_BOLD);
+        clock.setLetterSpacing(-0.04f);
+        clock.setTextColor(INK);
+        timeBox.addView(clock);
+        calendar=label("",14,INK,true);
+        timeBox.addView(calendar);
+        hero.addView(timeBox,-1,-1);
+        hero.setOnClickListener(v->pickDay());
+        content.addView(hero,-1,dp(Math.max(100,Math.min(160,(getResources().getConfiguration().screenWidthDp-28)/3))));
         tabStrip=new HorizontalScrollView(this);
         tabStrip.setHorizontalScrollBarEnabled(false);
         tabs=box(false);
         tabStrip.addView(tabs);
-        root.addView(tabStrip);
-        LinearLayout card=box(false);
-        paint(card,INK,22);
-        pad(card,10,6);
-        LinearLayout details=box(true);
-        date=button("",INK,WHITE,this::pickDay);
-        date.setTextSize(17);
-        date.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        details.addView(date);
-        summary=label("",15,MINT,true);
-        pad(summary,12,4);
-        details.addView(summary);
-        gap(details,6);
-        grow(card,details);
-        ImageView school=art(R.drawable.school);
-        int size=dp(getResources().getConfiguration().screenWidthDp<360?82:108);
-        card.addView(school,size,size);
-        root.addView(card);
-        if(getResources().getConfiguration().screenHeightDp<490) {
-            school.setVisibility(View.GONE);
-            summary.setVisibility(View.GONE);
-            header.setVisibility(View.GONE);
-            card.addView(button("＋ Ученик",MINT,INK,()->form(null)));
-        }
-        gap(root,10);
+        content.addView(tabStrip);
+        stats=box(false);
+        ring=new Ring();
+        stats.addView(ring,dp(82),dp(82));
+        gap(stats,8);
+        here=counter("В классе",MINT,GREEN);
+        gap(stats,8);
+        awayCount=counter("Нет",ROSE,RED);
+        content.addView(stats);
+        filters=box(true);
+        gap(filters,10);
+        LinearLayout line=box(false);
+        date=button("",WHITE,BLUE,this::pickDay);
+        grow(line,date);
+        gap(line,6);
+        lessonButton=button("",WHITE,INK,this::pickLesson);
+        line.addView(lessonButton);
+        filters.addView(line);
+        content.addView(filters);
         LinearLayout tools=box(false);
-        search=field("Поиск","",InputType.TYPE_CLASS_TEXT);
-        paint(search,WHITE,15);
+        search=field("Поиск по имени","",InputType.TYPE_CLASS_TEXT);
+        paint(search,WHITE,16);
         grow(tools,search);
         gap(tools,8);
-        lessonButton=button("",0xffffe7b9,INK,this::pickLesson);
-        tools.addView(lessonButton);
-        gap(tools,6);
-        absentFilter=button("Нет в классе",WHITE,INK,()->{onlyAbsent=!onlyAbsent;reset();});
+        absentFilter=button("Нет",WHITE,INK,()->{onlyAbsent=!onlyAbsent;render();});
         tools.addView(absentFilter);
-        root.addView(tools);
-        gap(root,8);
+        roster=box(true);
+        gap(roster,8);
+        roster.addView(tools);
+        gap(roster,10);
         list=box(true);
-        scroll=new ScrollView(this);
-        scroll.addView(list);
-        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        gap(root,8);
-        send=button("",GREEN,WHITE,this::review);
-        root.addView(send,-1,dp(56));
-        setContentView(root);
+        roster.addView(list);
+        content.addView(roster);
+        settings=box(true);
+        content.addView(settings);
+        send=button("",BLUE,WHITE,this::review);
+        root.addView(send,-1,dp(50));
+        gap(root,7);
+        LinearLayout nav=box(false);
+        paint(nav,WHITE,26);
+        nav.setElevation(dp(2));
+        pad(nav,4,4);
+        int[] icons={R.drawable.journal,R.drawable.people,R.drawable.history,R.drawable.mail};
+        for(int i=0;i<4;i++) {
+            final int index=i;
+            LinearLayout item=box(true);
+            item.setGravity(Gravity.CENTER);
+            pad(item,0,5);
+            ImageView icon=art(icons[i]);
+            item.addView(icon,dp(23),dp(23));
+            TextView title=label(names[i],12,MUTED,true);
+            item.addView(title,-2,-2);
+            item.setOnClickListener(v->navigate(index));
+            item.setFocusable(true);
+            grow(nav,item);
+            items[i]=item;
+        }
+        root.addView(nav);
+        setContentView(stage);
         rebuildTabs();
+        navigate(page);
+        if(state==null) welcome(stage);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
             public void onTextChanged(CharSequence s,int a,int b,int c) {}
@@ -189,17 +238,232 @@ public class Journal extends Activity {
         out.putString("day",day.toString());
         out.putBoolean("absent",onlyAbsent);
         out.putInt("lesson",lesson);
+        out.putInt("page",page);
     }
     @Override protected void onResume() {
         super.onResume();
         if(list!=null) {
             db.registerOnSharedPreferenceChangeListener(listener);
+            if(page==0 && day.isAfter(LocalDate.now())) day=LocalDate.now();
             render();
         }
     }
     @Override protected void onPause() {
         if(db!=null) db.unregisterOnSharedPreferenceChangeListener(listener);
         super.onPause();
+    }
+    static final int BLUE=0xff0065d9,TINT=0xffe6f0ff;
+    final String[] names={"Журнал","Классы","История","SMS"};
+    final LinearLayout[] items=new LinearLayout[4];
+    int page;
+    TextView heading,add,calendar,here,awayCount,simChoice;
+    LinearLayout stats,filters,roster,settings;
+    FrameLayout hero;
+    Ring ring;
+
+    void welcome(FrameLayout stage) {
+        LinearLayout cover=box(true);
+        cover.setGravity(Gravity.CENTER);
+        cover.setClickable(true);
+        cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xffd9ecff,0xfffcfcff,0xffdeeaff}));
+        FrameLayout scene=new FrameLayout(this);
+        paint(scene,WHITE,26);
+        scene.setClipToOutline(true);
+        ImageView art=art(R.drawable.campus);
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        scene.addView(art,-1,-1);
+        int width=Math.min(440,getResources().getConfiguration().screenWidthDp-48);
+        cover.addView(scene,dp(width),dp(width/3));
+        gap(cover,22);
+        TextView hello=label("Здравствуйте,",23,BLUE,true);
+        TextView who=label("Сельби Сапаровна!",28,INK,true);
+        who.setGravity(Gravity.CENTER);
+        who.setLetterSpacing(-0.035f);
+        who.setTypeface(Typeface.DEFAULT_BOLD);
+        cover.addView(hello,-2,-2);
+        cover.addView(who,-2,-2);
+        stage.addView(cover,-1,-1);
+        if(android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            art.setScaleX(1.16f);
+            art.setScaleY(1.16f);
+            art.animate().scaleX(1).scaleY(1).setDuration(1650).start();
+            reveal(hello,130);
+            reveal(who,320);
+        }
+        Runnable dismiss=()->cover.animate().alpha(0).translationY(-dp(12)).setDuration(280)
+            .withEndAction(()->stage.removeView(cover)).start();
+        cover.setOnClickListener(v->{cover.removeCallbacks(dismiss);dismiss.run();});
+        cover.postDelayed(dismiss,1700);
+    }
+    void reveal(View view,int delay) {
+        view.setTranslationY(dp(14));
+        view.setAlpha(0f);
+        view.animate().alpha(1).translationY(0).setStartDelay(delay).setDuration(330)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+    TextView counter(String caption,int bg,int color) {
+        LinearLayout card=box(true);
+        card.setGravity(Gravity.CENTER);
+        paint(card,bg,20);
+        pad(card,3,10);
+        TextView number=label("0",26,color,true);
+        number.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(number,-2,-2);
+        card.addView(label(caption,13,color,true),-2,-2);
+        grow(stats,card);
+        return number;
+    }
+    class Ring extends View {
+        final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
+        float fraction;
+        int target=-2;
+        android.animation.ValueAnimator animator;
+        Ring() { super(Journal.this); }
+        void update(int present,int total) {
+            int value=total==0?-1:Math.round(100f*present/total);
+            if(value==target) return;
+            target=value;
+            setContentDescription(value<0?"Нет учеников":"Посещаемость "+value+"%");
+            if(animator!=null) animator.cancel();
+            animator=android.animation.ValueAnimator.ofFloat(fraction,Math.max(value,0)/100f);
+            animator.setDuration(410);
+            animator.addUpdateListener(a->{fraction=(float)a.getAnimatedValue();invalidate();});
+            animator.start();
+        }
+        @Override protected void onDraw(Canvas c) {
+            float s=getWidth()/2f,r=s-dp(6);
+            brush.setStyle(Paint.Style.STROKE);
+            brush.setStrokeWidth(dp(8));
+            brush.setColor(target<0?0xffdce2ed:0xffff897e);
+            c.drawCircle(s,s,r,brush);
+            brush.setColor(0xff00ac80);
+            c.drawArc(s-r,s-r,s+r,s+r,-90,360*fraction,false,brush);
+            brush.setStyle(Paint.Style.FILL);
+            brush.setColor(INK);
+            brush.setTypeface(Typeface.DEFAULT_BOLD);
+            brush.setTextSize(dp(17));
+            brush.setTextAlign(Paint.Align.CENTER);
+            c.drawText(target<0?"—":Math.round(fraction*100)+"%",s,s-(brush.ascent()+brush.descent())/2,brush);
+        }
+    }
+    void navigate(int next) {
+        page=next;
+        for(int i=0;i<4;i++) {
+            LinearLayout item=items[i];
+            paint(item,i==page?TINT:WHITE,22);
+            item.setSelected(i==page);
+            ((ImageView)item.getChildAt(0)).setColorFilter(i==page?BLUE:MUTED);
+            ((TextView)item.getChildAt(1)).setTextColor(i==page?BLUE:MUTED);
+        }
+        heading.setText(page==3?"Настройки SMS":names[page]);
+        add.setVisibility(page<2?View.VISIBLE:View.GONE);
+        hero.setVisibility(page==0?View.VISIBLE:View.GONE);
+        stats.setVisibility(page==0||page==2?View.VISIBLE:View.GONE);
+        filters.setVisibility(stats.getVisibility());
+        roster.setVisibility(page==3?View.GONE:View.VISIBLE);
+        settings.setVisibility(page==3?View.VISIBLE:View.GONE);
+        send.setVisibility(page==0?View.VISIBLE:View.GONE);
+        absentFilter.setVisibility(page==1?View.GONE:View.VISIBLE);
+        onlyAbsent=false;
+        if(page==0) day=LocalDate.now();
+        search.setText("");
+        if(page==3) smsSettings();
+        reset();
+        reveal(scroll,0);
+    }
+    String message(Pupil p) {
+        int type=reason(p);
+        return p.fill(db.getString(type==0?"schoolText":"lessonText",Pupil.template(type)),day,type);
+    }
+    void smsSettings() {
+        settings.removeAllViews();
+        gap(settings,14);
+        settings.addView(label("Карта для отправки",18,INK,true));
+        gap(settings,8);
+        settings.addView(button(simLabel()+"  ▾",WHITE,BLUE,this::chooseSim));
+        gap(settings,20);
+        settings.addView(label("Шаблоны сообщений",18,INK,true));
+        TextView hint=label("Вставьте {имя}, {класс}, {дата} или {урок}. Они заменятся данными ученика. Номер урока нужен только для пропуска занятия.",15,MUTED,false);
+        pad(hint,0,10);
+        settings.addView(hint);
+        editor(true);
+        editor(false);
+        TextView note=label("Статус SMS виден в журнале и истории рядом с учеником. При ошибке проверьте причину перед повторной отправкой.",14,MUTED,false);
+        pad(note,0,12);
+        settings.addView(note);
+    }
+    void editor(boolean school) {
+        String key=school?"schoolText":"lessonText", original=Pupil.template(school?0:1);
+        LinearLayout card=box(true);
+        paint(card,WHITE,20);
+        pad(card,14,14);
+        card.addView(label(school?"Нет в школе":"Нет на уроке",17,INK,true));
+        gap(card,10);
+        EditText text=field("Текст сообщения",db.getString(key,original),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        text.setSingleLine(false);
+        text.setMinLines(3);
+        text.setGravity(Gravity.TOP);
+        text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(420)});
+        card.addView(text);
+        gap(card,8);
+        LinearLayout actions=box(false);
+        grow(actions,button("Сбросить",PAPER,BLUE,()->text.setText(original)));
+        gap(actions,8);
+        grow(actions,button("Сохранить",BLUE,WHITE,()->{
+            String value=text.getText().toString().trim();
+            if(!Pupil.validTemplate(value,school)) {
+                text.setError(school?"Укажите {имя}. Уберите {урок} и неизвестные поля.":"Укажите {имя} и {урок}. Уберите неизвестные поля.");
+                return;
+            }
+            db.edit().putString(key,value).apply();
+            toast("Шаблон сохранён");
+        }));
+        card.addView(actions);
+        settings.addView(card);
+        gap(settings,12);
+    }
+    int selectedSim() {
+        int id=db.getInt("sim",-1);
+        return id<0?SubscriptionManager.getDefaultSmsSubscriptionId():id;
+    }
+    List<android.telephony.SubscriptionInfo> sims() {
+        try {
+            SubscriptionManager sm=getSystemService(SubscriptionManager.class);
+            if(sm!=null) {
+                List<android.telephony.SubscriptionInfo> cards=sm.getActiveSubscriptionInfoList();
+                if(cards!=null) return cards;
+            }
+        } catch(SecurityException|UnsupportedOperationException ignored) {}
+        return Collections.emptyList();
+    }
+    String simName(android.telephony.SubscriptionInfo info) {
+        return "SIM "+(info.getSimSlotIndex()+1)+" · "+info.getDisplayName();
+    }
+    String simLabel() {
+        if(db.getInt("sim",-1)<0) return "SIM по умолчанию";
+        for(android.telephony.SubscriptionInfo info:sims())
+            if(info.getSubscriptionId()==selectedSim()) return simName(info);
+        return "SIM недоступна";
+    }
+    void chooseSim() {
+        if(checkSelfPermission(Manifest.permission.READ_PHONE_STATE)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE},43);
+            return;
+        }
+        showCards();
+    }
+    void showCards() {
+        List<android.telephony.SubscriptionInfo> cards=sims();
+        String[] names=new String[cards.size()+1];
+        names[0]="SIM по умолчанию";
+        for(int i=0;i<cards.size();i++) names[i+1]=simName(cards.get(i));
+        new AlertDialog.Builder(this).setTitle("Отправлять с карты")
+            .setItems(names,(d,i)->{
+                db.edit().putInt("sim",i==0?-1:cards.get(i-1).getSubscriptionId()).apply();
+                if(page==3) smsSettings();
+                if(preview!=null&&preview.isShowing()) simChoice.setText(simLabel()+"  ▾");
+            }).show();
     }
     void reset() { scroll.scrollTo(0,0);render(); }
     void pickDay() {
@@ -224,15 +488,16 @@ public class Journal extends Activity {
         if(!groups.contains(group)) group=groups.isEmpty()?"":groups.iterator().next();
         db.edit().putString("group",group).apply();
         tabStrip.setVisibility(groups.isEmpty()?View.GONE:View.VISIBLE);
-        tabs.setPadding(0,0,0,dp(10));
+        tabs.setPadding(0,dp(10),0,dp(10));
         for(String g:groups) {
             boolean active=g.equals(group);
-            TextView t=button(g,active?GREEN:WHITE,active?WHITE:INK,()->{
+            TextView t=button(g,active?BLUE:WHITE,active?WHITE:INK,()->{
                 group=g;
                 onlyAbsent=false;
                 search.setText("");
                 rebuildTabs();
                 reset();
+                reveal(list,0);
             });
             t.setSelected(active);
             t.setMinWidth(dp(68));
@@ -255,7 +520,7 @@ public class Journal extends Activity {
     void markAttendance(Pupil p) {
         int current=reason(p);
         String[] choices={"Здесь","Нет в школе • весь день","Нет на уроке № "+lesson};
-        new AlertDialog.Builder(this).setTitle(p.name+" · "+group)
+        AlertDialog sheet=new AlertDialog.Builder(this).setTitle(p.name+" · "+group)
             .setSingleChoiceItems(choices,current<0?0:current==0?1:2,(d,i)->{
                 d.dismiss();
                 SharedPreferences.Editor edit=db.edit();
@@ -266,6 +531,15 @@ public class Journal extends Activity {
                 edit.apply();
                 render();
             }).setNegativeButton("Отмена",null).show();
+        Window w=sheet.getWindow();
+        if(w!=null) {
+            w.setGravity(Gravity.BOTTOM);
+            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+            GradientDrawable rounded=new GradientDrawable();
+            rounded.setColor(WHITE);
+            rounded.setCornerRadius(dp(26));
+            w.setBackgroundDrawable(new android.graphics.drawable.InsetDrawable(rounded,dp(8)));
+        }
     }
     String state(Pupil p) { return reason(p)<0?"":db.getString("sms/"+p.event(day,reason(p)),""); }
     boolean absent(Pupil p) { return reason(p)>=0; }
@@ -274,6 +548,8 @@ public class Journal extends Activity {
         queue.clear();
         int total=0, away=0;
         LocalDate today=LocalDate.now();
+        tabStrip.setVisibility(page==3||pupils.isEmpty()?View.GONE:View.VISIBLE);
+        calendar.setText(today.format(DateTimeFormatter.ofPattern("EEE, d MMMM",ru)));
         date.setText(day.format(DateTimeFormatter.ofPattern(day.equals(today)?"'Сегодня,' d MMM":"d MMM yyyy",ru))+" ▾");
         lessonButton.setText("Урок "+lesson+" ▾");
         paint(absentFilter,onlyAbsent?ROSE:WHITE,15);
@@ -291,7 +567,8 @@ public class Journal extends Activity {
             paint(row,WHITE,17);
             pad(row,10,9);
             TextView badge=button(p.name.substring(0,p.name.offsetByCodePoints(0,1)).toUpperCase(ru),
-                total%2==0?0xffffefd3:0xffe6f0ee,INK,()->form(p));
+                total%2==0?0xffefeaff:TINT,INK,()->form(p));
+            paint(badge,total%2==0?0xffefeaff:TINT,24);
             badge.setTextSize(19);
             badge.setContentDescription("Изменить данные: "+p.name);
             row.addView(badge);
@@ -302,10 +579,11 @@ public class Journal extends Activity {
                 case "sent" -> "SMS отправлено";
                 case "pending" -> "SMS • ждём результат";
                 case "partial" -> "Ушла часть SMS";
-                case "failed" -> "Ошибка отправки";
+                case "failed" -> db.getString("error/"+p.event(day,reason(p)),"Ошибка отправки");
                 default -> "Изменить данные";
             };
-            middle.addView(label(info,13,status.equals("failed")||status.equals("partial")?RED:MUTED,false));
+            if(page==1) info=p.phone;
+            middle.addView(label(info,13,page==1?MUTED:status.equals("failed")||status.equals("partial")?RED:MUTED,false));
             middle.setOnClickListener(v->form(p));
             grow(row,middle);
             gap(row,6);
@@ -316,11 +594,13 @@ public class Journal extends Activity {
             mark.setTextSize(14);
             pad(mark,9,6);
             mark.setContentDescription(p.name+", "+title+". Изменить отметку");
-            row.addView(mark);
+            row.addView(page==1?button("Править",TINT,BLUE,()->form(p)):mark);
             list.addView(row);
             gap(list,8);
         }
-        summary.setText(total==0?"Ваш классный журнал":group+"   ·   Всего "+total+"\nЗдесь "+(total-away)+"    Нет "+away);
+        ring.update(total-away,total);
+        here.setText(Integer.toString(total-away));
+        awayCount.setText(Integer.toString(away));
         if(list.getChildCount()==0) {
             ImageView books=art(R.drawable.books);
             list.addView(books,-1,dp(112));
@@ -428,6 +708,9 @@ public class Journal extends Activity {
         ArrayList<Pupil> batch=new ArrayList<>(queue);
         LinearLayout body=box(true);
         pad(body,20,10);
+        simChoice=button(simLabel()+"  ▾",TINT,BLUE,this::chooseSim);
+        body.addView(simChoice);
+        gap(body,10);
         body.addView(label("Класс "+group+" • урок "+lesson+". Включены все отсутствующие этого класса, даже скрытые поиском. Снимите лишние галочки.",15,MUTED,false));
         ArrayList<CheckBox> chosen=new ArrayList<>();
         for(Pupil p:batch) {
@@ -438,10 +721,13 @@ public class Journal extends Activity {
             check.setChecked(true);
             chosen.add(check);
             body.addView(check);
-            body.addView(label(p.message(day,reason(p)),16,INK,false));
+            TextView bubble=label(message(p),16,INK,false);
+            paint(bubble,TINT,18);
+            pad(bubble,14,12);
+            body.addView(bubble);
         }
         gap(body,14);
-        body.addView(label("С SIM для SMS по умолчанию. Оператор может брать плату за каждую часть сообщения.",14,RED,true));
+        body.addView(label("Оператор может брать плату за каждую часть сообщения.",14,RED,true));
         ScrollView viewport=new ScrollView(this);
         viewport.addView(body);
         preview=new AlertDialog.Builder(this).setTitle("Сообщения родителям").setView(viewport)
@@ -461,13 +747,14 @@ public class Journal extends Activity {
                 requestPermissions(new String[]{Manifest.permission.SEND_SMS},42);
                 return;
             }
-            if(!(SubscriptionManager.getDefaultSmsSubscriptionId() >= 0)) {
-                toast("Выберите SIM для SMS по умолчанию в настройках телефона");
+            int sim=selectedSim();
+            if(sim<0 || (db.getInt("sim",-1)>=0 && sims().stream().noneMatch(s->s.getSubscriptionId()==sim))) {
+                toast("SIM недоступна. Выберите активную карту или задайте SIM для SMS в Android.");
                 return;
             }
             confirm.setEnabled(false);
             preview.dismiss();
-            SmsManager manager=SmsManager.getSmsManagerForSubscriptionId(SubscriptionManager.getDefaultSmsSubscriptionId());
+            SmsManager manager=SmsManager.getSmsManagerForSubscriptionId(sim);
             for(int i=0;i<batch.size();i++) {
                 Pupil p=batch.get(i);
                 if(chosen.get(i).isChecked()&&p.eligible(day,LocalDate.now(),absent(p),state(p))) dispatch(manager,p);
@@ -477,6 +764,15 @@ public class Journal extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
+        if(code==43) {
+            if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED) showCards();
+            else {
+                db.edit().putInt("sim",-1).apply();
+                if(page==3) smsSettings();
+                if(preview!=null&&preview.isShowing()) simChoice.setText(simLabel()+"  ▾");
+                toast("Без доступа к SIM используется карта Android по умолчанию.");
+            }
+        }
         if(code==42) toast(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED
             ?"Разрешение получено. Нажмите «Отправить» ещё раз."
             :"SMS не отправлены. Разрешите отправку SMS в настройках приложения.");
@@ -489,7 +785,7 @@ public class Journal extends Activity {
             return;
         }
         try {
-            ArrayList<String> parts=manager.divideMessage(p.message(day,reason(p)));
+            ArrayList<String> parts=manager.divideMessage(message(p));
             ArrayList<PendingIntent> callbacks=new ArrayList<>();
             for(int i=0;i<parts.size();i++) {
                 Intent result=new Intent(this,Receipt.class).setData(Uri.parse("uchitel://sms/"+token+"/"+i))
@@ -498,7 +794,8 @@ public class Journal extends Activity {
             }
             manager.sendMultipartTextMessage(p.phone,null,parts,callbacks,null);
         } catch(RuntimeException error) {
-            db.edit().putString("sms/"+key,"failed").apply();
+            db.edit().putString("error/"+key,error instanceof SecurityException?"Нет разрешения на SMS":"Сбой отправки. Проверьте номер и SIM")
+                .putString("sms/"+key,"failed").apply();
         }
     }
 }

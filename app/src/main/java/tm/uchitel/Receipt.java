@@ -13,7 +13,19 @@ public class Receipt extends BroadcastReceiver {
         int count = db.getInt("count/"+key, 0) + 1;
         int ok = db.getInt("ok/"+key, 0) + (getResultCode()==Activity.RESULT_OK ? 1 : 0);
         SharedPreferences.Editor edit = db.edit().putInt("count/"+key,count).putInt("ok/"+key,ok);
+        if(getResultCode()!=Activity.RESULT_OK) edit.putString("error/"+key,explain(getResultCode()));
         if (count == total) edit.putString("sms/"+key, ok==total ? "sent" : ok==0 ? "failed" : "partial");
         edit.apply();
+    }
+    static String explain(int code) {
+        return switch(code) {
+            case 2 -> "Радиомодуль выключен";
+            case 3 -> "Пустое сообщение";
+            case 4 -> "Нет сети";
+            case 5 -> "Достигнут лимит SMS";
+            case 6,7 -> "Отправка на короткий номер запрещена";
+            case 1 -> "Сбой отправки. Проверьте сеть и баланс";
+            default -> "Ошибка SMS, код "+code;
+        };
     }
 }

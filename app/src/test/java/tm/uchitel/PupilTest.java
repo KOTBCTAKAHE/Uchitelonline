@@ -22,6 +22,14 @@ public class PupilTest {
         assertEquals(a.event(day,0),a.key(day));
         assertNotEquals(a.key(day),a.key(day.plusDays(1)));
     }
+    @Test public void templates() {
+        assertTrue(Pupil.validTemplate(Pupil.template(0),true));
+        assertTrue(Pupil.validTemplate(Pupil.template(1),false));
+        assertFalse(Pupil.validTemplate("{имя}",false));
+        assertFalse(Pupil.validTemplate("{имя} {урок}",true));
+        assertFalse(Pupil.validTemplate("{номер} {имя}",true));
+        assertEquals("10Б / Анна А. / 4",a.fill("{класс} / {имя} / {урок}",day,4));
+    }
     @Test public void preventDuplicates() {
         assertFalse(a.eligible(day,day,false,""));
         assertFalse(a.eligible(day,day,true,"sent"));
