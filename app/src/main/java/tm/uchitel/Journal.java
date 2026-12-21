@@ -37,7 +37,7 @@ public class Journal extends Activity {
     int shift=1, lesson=1;
     boolean automatic=true;
     TextView schedule;
-    AlertDialog sheet;
+    Panel sheet;
     final Runnable tick=new Runnable() {
         @Override public void run() {
             if(syncLesson()) render();
@@ -77,7 +77,7 @@ public class Journal extends Activity {
         lessonButton.setText("Урок "+lesson+" ▾");
     }
     ScrollView scroll;
-    AlertDialog preview;
+    Panel preview;
     final SharedPreferences.OnSharedPreferenceChangeListener listener = (prefs,key) -> {
         if (key!=null && key.startsWith("sms/")) render();
     };
@@ -130,7 +130,14 @@ public class Journal extends Activity {
         e.setHintTextColor(MUTED);
         e.setTextSize(16);
         e.setMinHeight(dp(48));
-        paint(e,dark?0xff303949:0xffedf0f5,12);
+        e.setOnFocusChangeListener((v,focused)->{
+            GradientDrawable shape=new GradientDrawable();
+            shape.setCornerRadius(dp(14));
+            shape.setColor(focused?TINT:TILE);
+            if(focused) shape.setStroke(dp(1),BLUE);
+            v.setBackground(shape);
+        });
+        paint(e,TILE,14);
         pad(e,12,9);
         return e;
     }
@@ -146,7 +153,6 @@ public class Journal extends Activity {
         }
         turkmen=db.getBoolean("tm",false);
         super.onCreate(state);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         getWindow().setStatusBarColor(PAPER);
         getWindow().setNavigationBarColor(PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR |
@@ -600,7 +606,7 @@ public class Journal extends Activity {
         String[] names=new String[cards.size()+1];
         names[0]="SIM по умолчанию";
         for(int i=0;i<cards.size();i++) names[i+1]=simName(cards.get(i));
-        new AlertDialog.Builder(this).setTitle("Отправлять с карты")
+        new Panel.Builder(this).icon(R.drawable.mail).setTitle("Отправлять с карты")
             .setItems(names,(d,i)->{
                 db.edit().putInt("sim",i==0?-1:cards.get(i-1).getSubscriptionId()).apply();
                 if(page==4) smsSettings();
@@ -669,13 +675,13 @@ public class Journal extends Activity {
         pad(panel,10,8);
         ScrollView viewport=new ScrollView(this);
         viewport.addView(panel);
-        AlertDialog dialog=new AlertDialog.Builder(this).setView(viewport)
+        Panel dialog=new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Выберите дату").setView(viewport)
             .setNegativeButton("Закрыть",null)
             .setPositiveButton("К последней дате",(d,i)->selectDay(Daily.latest(LocalDate.now()))).create();
         month(panel,dialog,day.withDayOfMonth(1));
         dialog.show();
     }
-    void month(LinearLayout panel,AlertDialog dialog,LocalDate first) {
+    void month(LinearLayout panel,Panel dialog,LocalDate first) {
         panel.removeAllViews();
         LinearLayout top=box(false);
         top.addView(button("‹",TINT,BLUE,()->month(panel,dialog,first.minusMonths(1))));
@@ -728,16 +734,23 @@ public class Journal extends Activity {
                 RadioButton b=new RadioButton(this);
                 b.setId(View.generateViewId());
                 b.setText(labels[n]);
-                b.setMinHeight(dp(44));
+                b.setMinHeight(dp(48));
+                b.setTextColor(INK);
+                b.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));
+                b.setPadding(dp(6),0,0,0);
                 options.addView(b);
                 if(flags[i]==(n==0)) options.check(b.getId());
             }
             options.setOnCheckedChangeListener((v,id)->flags[index]=id==v.getChildAt(0).getId());
+            paint(options,TILE,15);
+            pad(options,8,2);
+            gap(body,7);
             body.addView(options);
+            gap(body,12);
         }
         ScrollView viewport=new ScrollView(this);
         viewport.addView(body);
-        new AlertDialog.Builder(this).setTitle("Сортировка").setView(viewport)
+        new Panel.Builder(this).icon(R.drawable.gear).setTitle("Сортировка").setView(viewport)
             .setNegativeButton("Отмена",null).setPositiveButton("Применить",(d,i)->{
                 db.edit().putBoolean("senior",flags[0]).putBoolean("reverseName",flags[1]).apply();
                 sortPupils();
@@ -818,7 +831,7 @@ public class Journal extends Activity {
         if(live) choices[0]="Авто по времени";
         for(int s=1;s<=2;s++) for(int n=1;n<=Schedule.COUNT;n++)
             choices[(s-1)*Schedule.COUNT+n-1+offset]=s+"-я смена · "+n+" урок · "+Schedule.range(s,n);
-        new AlertDialog.Builder(this).setTitle("Смена и урок")
+        new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Смена и урок")
             .setSingleChoiceItems(choices,live&&automatic?0:(shift-1)*Schedule.COUNT+lesson-1+offset,(d,i)->{
                 automatic=live&&i==0;
                 before.clear();
@@ -853,9 +866,9 @@ public class Journal extends Activity {
         String[] classes=choices.toArray(new String[0]);
         LinearLayout body=box(true);pad(body,16,6);
         String[] weekdays={"Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"};
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Расписание").setPositiveButton("Готово",null).create();
+        Panel dialog=new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Расписание").setPositiveButton("Готово",null).create();
         body.addView(button(weekdays[weekday-1]+"  ▾",TINT,BLUE,()->
-            new AlertDialog.Builder(this).setItems(weekdays,(d,i)->{dialog.dismiss();timetable(i+1,half);}).show()));
+            new Panel.Builder(this).icon(R.drawable.calendar).setTitle("День недели").setItems(weekdays,(d,i)->{dialog.dismiss();timetable(i+1,half);}).show()));
         LinearLayout shifts=box(false);
         for(int i=1;i<=2;i++){
             int s=i;
@@ -869,7 +882,7 @@ public class Journal extends Activity {
             LinearLayout row=box(false);
             grow(row,label(n+"   "+Schedule.range(half,n),15,INK,true));
             TextView select=button(db.getString(key,"Нет занятия")+" ▾",TILE,BLUE,()->{});
-            select.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Выберите класс")
+            select.setOnClickListener(v->new Panel.Builder(this).icon(R.drawable.people).setTitle("Выберите класс")
                 .setItems(classes,(d,i)->{
                     if(i==0) db.edit().remove(key).apply(); else db.edit().putString(key,classes[i]).apply();
                     select.setText(classes[i]+" ▾");
@@ -904,7 +917,7 @@ public class Journal extends Activity {
         java.time.YearMonth m=page==3?monthShown:java.time.YearMonth.from(day);
         Book.Summary s=summary(p,m);
         String details=m.format(DateTimeFormatter.ofPattern("LLLL yyyy",ru))+"\n"+s.line()+"\n\n"+String.join("\n",s.details);
-        new AlertDialog.Builder(this).setTitle(p.name+" · "+p.group).setMessage(details)
+        new Panel.Builder(this).icon(R.drawable.chart).setTitle(p.name+" · "+p.group).setMessage(details)
             .setPositiveButton("Закрыть",null).setNeutralButton("Изменить",(d,i)->form(p)).show();
     }
     String reportGroup="";
@@ -922,7 +935,7 @@ public class Journal extends Activity {
         for(Pupil p:pupils)if(!groups.contains(p.group))groups.add(p.group);
         if(!groups.contains(reportGroup))reportGroup="";
         settings.addView(button((reportGroup.isEmpty()?"Все классы":reportGroup)+"  ▾",TILE,BLUE,()->
-            new AlertDialog.Builder(this).setItems(groups.toArray(new String[0]),(d,i)->{
+            new Panel.Builder(this).icon(R.drawable.people).setTitle("Класс для отчёта").setItems(groups.toArray(new String[0]),(d,i)->{
                 reportGroup=i==0?"":groups.get(i);analytics();
             }).show()));
         gap(settings,8);
@@ -1001,7 +1014,7 @@ public class Journal extends Activity {
     void allPresent() {
         if(!Daily.schoolDay(day)||syncLesson()){render();return;}
         String scope=day+"/"+shift+"/"+lesson+"/"+group;
-        new AlertDialog.Builder(this).setTitle("Все присутствуют?")
+        new Panel.Builder(this).icon(R.drawable.tick).setTitle("Все присутствуют?")
           .setMessage(group+" · урок "+lesson+". Снять пропуски на этом уроке у всего класса? Отметки об опоздании сохранятся.")
           .setPositiveButton("Да",(d,i)->{
               if(syncLesson()||!scope.equals(day+"/"+shift+"/"+lesson+"/"+group)){render();return;}
@@ -1013,18 +1026,16 @@ public class Journal extends Activity {
     }
     void markAttendance(Pupil p) {
         String[] choices={"Здесь","Нет в школе • вся смена","Нет на уроке № "+lesson,"Опоздал на этот урок","Пришёл с урока…","Карточка ученика"};
-        sheet=new AlertDialog.Builder(this).setTitle(p.name+" · "+group)
+        sheet=new Panel.Builder(this).icon(R.drawable.attendance).setTitle(p.name+" · "+group)
             .setItems(choices,(d,i)->{
                 if(i==5){profile(p);return;}
                 if(i==4) {
                     String[] starts=new String[6];
                     for(int n=1;n<=6;n++) starts[n-1]="С "+n+"-го урока";
-                    sheet=new AlertDialog.Builder(this).setTitle("До какого урока отсутствовал?")
+                    sheet=new Panel.Builder(this).icon(R.drawable.calendar).setTitle("С какого урока пришёл?")
                         .setItems(starts,(dlg,n)->mark(p,4,n+1)).setNegativeButton("Отмена",null).show();
                 } else mark(p,i,0);
             }).setNegativeButton("Отмена",null).show();
-        Window w=sheet.getWindow();
-        if(w!=null) w.setGravity(Gravity.BOTTOM);
     }
     void gestures(View target,Pupil p) {
         final String scope=day+"/"+shift+"/"+lesson+"/"+group+"/"+page;
@@ -1132,7 +1143,9 @@ public class Journal extends Activity {
             gap(body,10);
             CheckBox check=new CheckBox(this);
             check.setText(item.phone+(item.failed?" · повтор":""));
-            check.setTextColor(item.failed?RED:GREEN);
+            check.setTextColor(item.failed?RED:INK);
+            check.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));
+            check.setMinHeight(dp(44));
             check.setChecked(true);
             chosen.add(check); body.addView(check);
             TextView bubble=label(item.text(),16,INK,false);
@@ -1141,13 +1154,14 @@ public class Journal extends Activity {
         gap(body,10);
         body.addView(label("Проверьте номера и имена. Оператор может брать плату за каждую часть SMS.",14,RED,true));
         ScrollView viewport=new ScrollView(this);viewport.addView(body);
-        preview=new AlertDialog.Builder(this).setTitle(retry?"Повтор после ошибки":"Сообщения родителям")
+        preview=new Panel.Builder(this).icon(R.drawable.mail).setTitle(retry?"Повтор после ошибки":"Сообщения родителям")
             .setView(viewport).setNegativeButton("Отмена",null).setPositiveButton("Отправить",null).show();
         Button confirm=preview.getButton(-1);
         Runnable recount=()->{
             int count=0;
             for(CheckBox c:chosen) if(c.isChecked()) count++;
             confirm.setEnabled(count>0);
+            confirm.setAlpha(count>0?1f:.45f);
             confirm.setText("Отправить ("+count+")");
         };
         for(CheckBox c:chosen)c.setOnCheckedChangeListener((v,on)->recount.run());
@@ -1301,7 +1315,7 @@ public class Journal extends Activity {
 
     void form(Pupil old) {
         LinearLayout body=box(true);
-        pad(body,20,12);
+        pad(body,18,4);
         String initial=old!=null?old.group:group.isEmpty()?db.getString("last",""):group;
         int split=Math.max(0,initial.length()-1);
         EditText name=field("Фамилия и имя",old==null?"":old.name,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
@@ -1312,23 +1326,23 @@ public class Journal extends Activity {
         EditText letter=field("Б",initial.substring(split),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
 
         body.addView(label("Ученик",14,MUTED,true));
-        body.addView(name);
+        gap(body,6);body.addView(name);
         gap(body,12);
         body.addView(label("Класс и буква",14,MUTED,true));
         LinearLayout pair=box(false);
         grow(pair,grade);
         gap(pair,10);
         grow(pair,letter);
-        body.addView(pair);
+        gap(body,6);body.addView(pair);
         gap(body,12);
         body.addView(label("Телефон родителя",14,MUTED,true));
-        phoneLine(body,phone);
+        gap(body,6);phoneLine(body,phone);
         gap(body,10);
         body.addView(label("Второй родитель · по желанию",14,MUTED,true));
-        phoneLine(body,second);
+        gap(body,6);phoneLine(body,second);
         ScrollView content=new ScrollView(this);
         content.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(old==null?"Новый ученик":"Карточка ученика")
+        Panel dialog=new Panel.Builder(this).icon(R.drawable.people).setTitle(old==null?"Новый ученик":"Карточка ученика")
             .setView(content).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null)
             .setNeutralButton(old==null?"Ещё":"Удалить",null).create();
         dialog.show();
@@ -1363,13 +1377,13 @@ public class Journal extends Activity {
             } else dialog.dismiss();
             };
             if(overlaps.isEmpty()) commit.run();
-            else new AlertDialog.Builder(this).setTitle("Общий номер родителя?")
+            else new Panel.Builder(this).icon(R.drawable.people).setTitle("Общий номер родителя?")
                 .setMessage("Этот номер уже указан у следующих учеников:\n"+String.join("\n",overlaps)+"\nЕсли это одна семья, их SMS будут объединены при общей отправке.")
                 .setPositiveButton("Одна семья",(dlg,i)->commit.run()).setNegativeButton("Исправить",null).show();
         };
         dialog.getButton(-1).setOnClickListener(submit);
         if(old==null) dialog.getButton(-3).setOnClickListener(submit);
-        else dialog.getButton(-3).setOnClickListener(v->new AlertDialog.Builder(this)
+        else dialog.getButton(-3).setOnClickListener(v->new Panel.Builder(this)
             .setTitle("Удалить из журнала?").setMessage(old.name+" • "+old.group+"\nТакже удалятся отметки за все даты.")
             .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,i)->{
                 before.clear();pupils.remove(old);

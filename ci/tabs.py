@@ -27,6 +27,12 @@ def tap(node):
 def find(root, text):
     return next(node for node in root.iter('node') if node.get('text')==text)
 
+import os
+os.makedirs('previews',exist_ok=True)
+def capture(name):
+    with open('previews/'+name+'.png','wb') as out:
+        subprocess.run(['adb','exec-out','screencap','-p'],stdout=out,check=True)
+capture('journal')
 root=screen()
 assert not any(n.get('text')=='Пон' for n in root.iter('node'))
 tap(find(root,'История'))
@@ -39,6 +45,7 @@ root=screen()
 find(root,'Отсутствовали · 0')
 tap(find(root,'Сортировка'))
 root=screen()
+capture('sort')
 tap(find(root,'Сначала младшие'))
 def apply(root):
     buttons=[n for n in root.iter('node') if n.get('resource-id')=='android:id/button1' or n.get('text','').casefold()=='применить']
@@ -57,6 +64,7 @@ def nav(title):
 nav('Настройки')
 tap(find(screen(),'Расписание классов'))
 find(screen(),'2-я смена')
+capture('timetable')
 shell('input','keyevent','4')
 tap(find(screen(),'SMS · шаблоны и SIM'))
 tap(find(screen(),'Türkmençe'))
@@ -64,5 +72,16 @@ find(screen(),'Русский')
 nav('Классы')
 tap(find(screen(),'＋ Ученик'))
 find(screen(),'Второй родитель · по желанию')
+capture('pupil')
 shell('input','keyevent','4')
 print('Timetable, SMS language and parent fields passed')
+
+nav('Настройки')
+tap(find(screen(),'Тёмная тема'))
+time.sleep(3)
+nav('Классы')
+tap(find(screen(),'＋ Ученик'))
+find(screen(),'Новый ученик')
+capture('night')
+shell('input','keyevent','4')
+print('Dark mode and screenshots passed')

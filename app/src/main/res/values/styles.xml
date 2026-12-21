@@ -1,0 +1,6 @@
+<resources>
+    <style name="PanelMotion">
+        <item name="android:windowEnterAnimation">@anim/rise</item>
+        <item name="android:windowExitAnimation">@anim/fall</item>
+    </style>
+</resources>

@@ -117,7 +117,7 @@ final class Updates {
                         busy=false;
                         if(!alive()) return;
                         if(!newer) { if(manual) a.toast("Установлена последняя версия"); return; }
-                        new AlertDialog.Builder(a).setTitle("Доступна версия "+tag.substring(1))
+                        new Panel.Builder(a).icon(R.drawable.update).setTitle("Доступна версия "+tag.substring(1))
                             .setMessage("Скачать обновление с GitHub ("+((bytes+1023)/1024)+" КБ)? После проверки файла Android попросит подтвердить установку.")
                             .setNegativeButton("Позже",null)
                             .setPositiveButton("Скачать",(d,w)->download(address,digest.substring(7),bytes)).show();
@@ -159,7 +159,7 @@ final class Updates {
                     if(!alive()) return;
                     pendingHash=hash;
                     if(pm.canRequestPackageInstalls()) install();
-                    else new AlertDialog.Builder(a).setTitle("Разрешение Android")
+                    else new Panel.Builder(a).icon(R.drawable.update).setTitle("Разрешение Android")
                         .setMessage("Разрешите «Учитель онлайн» устанавливать приложения из этого источника и вернитесь назад.")
                         .setNegativeButton("Отмена",null)
                         .setPositiveButton("Открыть настройки",(d,i)->{
