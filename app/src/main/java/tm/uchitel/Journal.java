@@ -279,6 +279,8 @@ public class Journal extends Activity {
             item.setFocusable(true);
             grow(nav,item);
             items[i]=item;
+            navIcons[i]=icon;
+            navLabels[i]=title;
         }
         root.addView(nav);
         setContentView(stage);
@@ -318,7 +320,9 @@ public class Journal extends Activity {
     }
     static final int BLUE=0xff3979ed,TINT=0xffeff4ff;
     final String[] names={"Журнал","Классы","История","SMS","Ещё"};
-    final LinearLayout[] items=new LinearLayout[5];
+    final LinearLayout[] items=new LinearLayout[names.length];
+    final ImageView[] navIcons=new ImageView[names.length];
+    final TextView[] navLabels=new TextView[names.length];
     int page;
     TextView heading,add,calendar,here,awayCount,simChoice,totalCount;
     HorizontalScrollView week;
@@ -418,12 +422,12 @@ public class Journal extends Activity {
     void navigate(int next) {
         if(next==0 && page!=0) automatic=true;
         page=next;
-        for(int i=0;i<4;i++) {
+        for(int i=0;i<items.length;i++) {
             LinearLayout item=items[i];
-            paint(item.getChildAt(0),i==page?BLUE:0xffefeff2,10);
+            paint(navIcons[i],i==page?BLUE:0xffefeff2,10);
             item.setSelected(i==page);
-            ((ImageView)item.getChildAt(0)).setColorFilter(i==page?WHITE:0xff8a91a1);
-            ((TextView)item.getChildAt(1)).setTextColor(i==page?BLUE:MUTED);
+            navIcons[i].setColorFilter(i==page?WHITE:0xff8a91a1);
+            navLabels[i].setTextColor(i==page?BLUE:MUTED);
         }
         heading.setText(page==3?"Настройки SMS":page==4?"Учитель онлайн":names[page]);
         date.setVisibility(page==0||page==2?View.VISIBLE:View.GONE);

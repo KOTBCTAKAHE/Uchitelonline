@@ -32,3 +32,25 @@ jobs:
             apksigner.jar
           if-no-files-found: error
           retention-days: 7
+  startup:
+    runs-on: ubuntu-latest
+    needs: apk
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Offline-signing
+      - name: Prepare temporary test signature and emulator
+        run: |
+          keytool -genkeypair -alias smoke -keystore smoke.p12 -storepass android -keyalg RSA -validity 2 -dname CN=Smoke
+          java -jar apksigner.jar sign --ks smoke.p12 --ks-pass pass:android --out smoke.apk unsigned.apk
+          sudo chmod 666 /dev/kvm
+          curl -fsSL https://github.com/KOTBCTAKAHE/Uchitelonline/releases/download/v3.0.0/Uchitel.apk -o previous.apk
+          echo 'e27cc89bcf0ae07d17e567754a34c8089d59865065781039fd8a3af7b51ad0f2  previous.apk' | sha256sum -c -
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: false
+          script: bash ci/startup.sh
