@@ -61,3 +61,44 @@ jobs:
           path: previews/*.png
           retention-days: 2
           if-no-files-found: warn
+  release:
+    runs-on: ubuntu-latest
+    needs: startup
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      KEYSTORE: ${{ secrets.UCHITEL_KEYSTORE }}
+      KEY_PASSWORD: ${{ secrets.UCHITEL_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Offline-signing
+      - name: Sign with the release key and publish a new version
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::warning::Добавьте секреты UCHITEL_KEYSTORE и UCHITEL_KEY_PASSWORD, чтобы выпуск шёл автоматически."
+            exit 0
+          fi
+          version=$(sed -n "s/.*versionName '\([0-9.]*\)'.*/\1/p" app/build.gradle)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Выпуск v$version уже есть. Повысьте versionCode и versionName для нового выпуска."
+            exit 0
+          fi
+          umask 077
+          echo "$KEYSTORE" | base64 -d > release.jks
+          java -jar apksigner.jar sign --ks release.jks --ks-key-alias uchitel \
+            --ks-pass env:KEY_PASSWORD --key-pass env:KEY_PASSWORD --out Uchitel.apk unsigned.apk
+          rm -f release.jks
+          java -jar apksigner.jar verify --print-certs Uchitel.apk | tee cert.txt
+          grep -F 'Signer #1 certificate SHA-256 digest: 0c5b44edabe60b0cc2cc58af70a9ca5286a8b263e4ac3ca93a1c1f9632ef6b76' cert.txt
+          gh release create "v$version" Uchitel.apk --target "$GITHUB_SHA" --latest \
+            --title "Учитель онлайн $version" --notes-file RELEASE.md

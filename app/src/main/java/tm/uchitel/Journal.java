@@ -853,6 +853,8 @@ public class Journal extends Activity {
         if(result==RESULT_OK&&data!=null) {
             if(request==81)importContact(data.getData());
             if(request==82)saveReport(data.getData());
+            if(request==83)writeBackup(data.getData());
+            if(request==84)readBackup(data.getData());
         }
         if(request==Updates.PERMISSION && updates!=null) updates.resumeInstall();
     }
@@ -1255,6 +1257,14 @@ public class Journal extends Activity {
         help.addView(row(R.drawable.help,"Как отмечать учеников","Короткая памятка по перекличке и SMS",this::guide));
         settings.addView(help);
 
+        settings.addView(caption("Резервная копия"));
+        LinearLayout backup=card();
+        pad(backup,6,6);
+        backup.addView(row(R.drawable.update,"Сохранить копию журнала","Ученики, отметки, расписание и шаблоны в одном файле",this::exportBackup));
+        divider(backup);
+        backup.addView(row(R.drawable.history,"Восстановить из копии","Перенос на новый телефон или после переустановки",this::importBackup));
+        settings.addView(backup);
+
         settings.addView(caption("Приложение"));
         LinearLayout updateBox=box(true);
         updates.panel(updateBox);
@@ -1469,6 +1479,72 @@ public class Journal extends Activity {
         TextView help=label("Сначала ученики с наибольшим числом дней с пропусками. Целый день и отдельные уроки считаются раздельно. Нажмите на ученика для подробностей.",13,MUTED,false);
         help.setPadding(dp(4),dp(10),dp(4),dp(4));
         settings.addView(help);
+    }
+    // ---------- Резервная копия ----------
+    void exportBackup() {
+        try {startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE,"Uchitel-backup-"+LocalDate.now()+".json"),83);}
+        catch(RuntimeException e){toast("Нет приложения для сохранения файла");}
+    }
+    void writeBackup(Uri uri) {
+        try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")) {
+            JSONObject data=new JSONObject();
+            for(Map.Entry<String,?> e:db.getAll().entrySet()) {
+                Object v=e.getValue();
+                if(e.getKey().equals("sim")||v==null) continue;
+                String type=v instanceof Boolean?"b":v instanceof Integer?"i":v instanceof Long?"l":v instanceof Float?"f":"s";
+                data.put(e.getKey(),new JSONArray().put(type).put(v instanceof Float?((Float)v).doubleValue():v));
+            }
+            JSONObject file=new JSONObject().put("app","tm.uchitel").put("version",1).put("saved",LocalDate.now().toString()).put("data",data);
+            out.write(file.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            new Panel.Builder(this).icon(R.drawable.tick).setTitle("Копия сохранена")
+                .setMessage("В файле имена учеников и телефоны родителей. Храните его в надёжном месте и не пересылайте посторонним.\n\nЧтобы восстановить: Настройки → «Восстановить из копии».")
+                .setPositiveButton("Понятно",null).show();
+        } catch(Exception e) {toast("Не удалось сохранить копию");}
+    }
+    void importBackup() {
+        try {startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"}),84);}
+        catch(RuntimeException e){toast("Нет приложения для выбора файла");}
+    }
+    void readBackup(Uri uri) {
+        JSONObject data;
+        int count;
+        try(java.io.InputStream in=getContentResolver().openInputStream(uri)) {
+            java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();
+            byte[] chunk=new byte[8192];
+            for(int n;(n=in.read(chunk))>0;) {
+                buffer.write(chunk,0,n);
+                if(buffer.size()>20_000_000) throw new java.io.IOException("too big");
+            }
+            JSONObject file=new JSONObject(buffer.toString("UTF-8"));
+            if(!"tm.uchitel".equals(file.optString("app"))) throw new JSONException("not ours");
+            data=file.getJSONObject("data");
+            JSONArray list=data.optJSONArray("pupils");
+            count=list==null?0:new JSONArray(list.getString(1)).length();
+        } catch(Exception e) {toast("Это не копия журнала «Учитель онлайн»");return;}
+        new Panel.Builder(this).icon(R.drawable.history).setTitle("Восстановить журнал?")
+            .setMessage("В копии учеников: "+count+".\n\nТекущий журнал на этом телефоне будет заменён данными из копии.")
+            .setNegativeButton("Отмена",null).setPositiveButton("Восстановить",(d,i)->{
+                SharedPreferences.Editor edit=db.edit().clear();
+                try {
+                    for(Iterator<String> keys=data.keys();keys.hasNext();) {
+                        String key=keys.next();
+                        JSONArray v=data.getJSONArray(key);
+                        switch(v.getString(0)) {
+                            case "b" -> edit.putBoolean(key,v.getBoolean(1));
+                            case "i" -> edit.putInt(key,v.getInt(1));
+                            case "l" -> edit.putLong(key,v.getLong(1));
+                            case "f" -> edit.putFloat(key,(float)v.getDouble(1));
+                            default -> edit.putString(key,v.getString(1));
+                        }
+                    }
+                    edit.putBoolean(Tour.SEEN,true);
+                } catch(JSONException e) {toast("Копия повреждена");return;}
+                if(!edit.commit()) {toast("Не удалось восстановить");return;}
+                toast("Журнал восстановлен");
+                recreate();
+            }).show();
     }
     void saveReport(Uri uri) {
         if(uri==null||report==null){toast("Повторите сохранение");return;}
