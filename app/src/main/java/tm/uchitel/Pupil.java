@@ -2,22 +2,40 @@ package tm.uchitel;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
+import java.util.*;
 
 final class Pupil {
-    final String id, name, group, phone;
+    final String id, name, group, phone, second;
+    static String normalize(String input) {
+        String n=input.replaceAll("[\\s()\\u00a0-]","");
+        if(n.equals("+993")) return "";
+        if(n.matches("993[0-9]{8}")) return "+"+n;
+        if(n.matches("8[67][0-9]{7}")) return "+993"+n.substring(1);
+        if(n.matches("[0-9]{8}")) return "+993"+n;
+        return n;
+    }
+    List<String> numbers() {
+        return second.isEmpty()?Collections.singletonList(phone):Arrays.asList(phone,second);
+    }
+    static boolean numberOK(String n) {
+        return n.matches("\\+?[0-9]{7,15}") && (!n.startsWith("+993")||n.length()==12);
+    }
 
     Pupil(String id, String name, String group, String phone) {
+        this(id,name,group,phone,"");
+    }
+    Pupil(String id,String name,String group,String phone,String second) {
         this.id = id;
         this.name = name.trim().replaceAll("\\s+", " ");
         this.group = group.toUpperCase(Locale.ROOT);
-        this.phone = phone.replaceAll("[ ()-]", "");
+        this.phone=normalize(phone);
+        this.second=normalize(second);
     }
 
     boolean valid() {
         return name.length() >= 2 && name.length() <= 60
             && group.matches("([1-9]|1[0-2])[А-ЯЁA-Z]")
-            && phone.matches("\\+?[0-9]{7,15}");
+            && numberOK(phone) && (second.isEmpty()||numberOK(second)&&!phone.equals(second));
     }
 
     String key(LocalDate day) { return day + "/" + id; }

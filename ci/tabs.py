@@ -10,7 +10,7 @@ def screen():
     shell('uiautomator','dump','/sdcard/tabs.xml')
     return ET.fromstring(shell('cat','/sdcard/tabs.xml'))
 
-for label, title in [('Классы','Классы'),('История','История'),('SMS','Настройки SMS'),('Ещё','Учитель онлайн'),('Журнал','Журнал')]:
+for label, title in [('Классы','Классы'),('История','История'),('Аналитика','Аналитика'),('Настройки','Настройки'),('Журнал','Журнал')]:
     nodes = [n for n in screen().iter('node') if n.get('text')==label]
     assert nodes, label
     x,y,r,b = map(int,re.findall(r'\d+',nodes[-1].get('bounds')))
@@ -51,3 +51,18 @@ tap(find(screen(),'Сортировка'))
 assert find(screen(),'Сначала младшие').get('checked')=='true'
 apply(screen())
 print('History week, day report and sorting passed')
+
+def nav(title):
+    tap([n for n in screen().iter('node') if n.get('text')==title][-1])
+nav('Настройки')
+tap(find(screen(),'Расписание классов'))
+find(screen(),'2-я смена')
+shell('input','keyevent','4')
+tap(find(screen(),'SMS · шаблоны и SIM'))
+tap(find(screen(),'Türkmençe'))
+find(screen(),'Русский')
+nav('Классы')
+tap(find(screen(),'＋ Ученик'))
+find(screen(),'Второй родитель · по желанию')
+shell('input','keyevent','4')
+print('Timetable, SMS language and parent fields passed')

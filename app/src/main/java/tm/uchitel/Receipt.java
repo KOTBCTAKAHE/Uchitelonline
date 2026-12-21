@@ -6,7 +6,11 @@ import android.content.*;
 public class Receipt extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent i) {
         SharedPreferences db = context.getSharedPreferences("journal", 0);
-        String key = i.getStringExtra("key");
+        java.util.List<String> keys=i.getStringArrayListExtra("keys");
+        if(keys==null) keys=java.util.Collections.singletonList(i.getStringExtra("key"));
+        for(String key:keys) update(db,key,i);
+    }
+    private void update(SharedPreferences db,String key,Intent i) {
         int total = i.getIntExtra("total", 1);
         String token = i.getStringExtra("token");
         if (!db.getString("token/"+key,"").equals(token)) return;

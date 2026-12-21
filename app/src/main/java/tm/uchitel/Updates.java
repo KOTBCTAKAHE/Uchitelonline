@@ -40,21 +40,21 @@ final class Updates {
         view.addView(a.art(R.drawable.campus),-1,a.dp(110));
         a.gap(view,14);
         LinearLayout card=a.box(true);
-        a.paint(card,Journal.TILE,16);
+        a.paint(card,a.TILE,16);
         a.pad(card,16,14);
-        card.addView(a.label("Обновления",20,Journal.INK,true));
+        card.addView(a.label("Обновления",20,a.INK,true));
         a.gap(card,6);
-        card.addView(a.label("Установлена версия "+current.versionName,15,Journal.MUTED,false));
+        card.addView(a.label("Установлена версия "+current.versionName,15,a.MUTED,false));
         a.gap(card,14);
-        card.addView(a.button("Проверить обновления",Journal.BLUE,Journal.WHITE,()->check(true)));
+        card.addView(a.button("Проверить обновления",a.BLUE,a.WHITE,()->check(true)));
         Switch auto=new Switch(a);
         auto.setText("Проверять раз в сутки");
-        auto.setTextColor(Journal.INK);
+        auto.setTextColor(a.INK);
         auto.setChecked(a.db.getBoolean("autoCheck",true));
         auto.setOnCheckedChangeListener((v,on)->a.db.edit().putBoolean("autoCheck",on).apply());
         a.pad(auto,0,14);
         card.addView(auto);
-        card.addView(a.label("Проверка при открытии приложения. На GitHub отправляется только запрос о выпуске. Списки учеников и номера остаются на устройстве.",14,Journal.MUTED,false));
+        card.addView(a.label("Проверка при открытии приложения. На GitHub отправляется только запрос о выпуске. Списки учеников и номера остаются на устройстве.",14,a.MUTED,false));
         view.addView(card);
     }
     static HttpsURLConnection connect(String address) throws IOException {
