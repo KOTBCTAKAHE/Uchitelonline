@@ -4,8 +4,10 @@ import android.Manifest;
 import android.app.*;
 import android.content.*;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.telephony.SmsManager;
@@ -14,14 +16,18 @@ import android.text.*;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
-import java.text.Collator;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 
 public class Journal extends Activity {
-    int PAPER=0xffffffff, INK=0xff151619, GREEN=0xff08775b, MINT=0xffe1f6ed,
-        MUTED=0xff70747e, WHITE=Color.WHITE, RED=0xffbc372e, ROSE=0xffffe7e5, TILE=0xfff6f7f8;
+    // Палитра. Светлая тема: серо-голубой фон, белые карточки, мягкие плашки внутри карточек.
+    int PAPER=0xfff3f5fa, CARD=0xffffffff, TILE=0xfff1f3f8, LINE=0xffe4e8f0,
+        INK=0xff141821, MUTED=0xff6b7280, WHITE=Color.WHITE,
+        BLUE=0xff2f6fe4, TINT=0xffeaf1ff,
+        GREEN=0xff0b7a5c, MINT=0xffdff5ec,
+        RED=0xffc2362c, ROSE=0xffffe8e6,
+        AMBER=0xff8a5300, HONEY=0xffffefcc;
     final Locale ru = new Locale("ru");
     final ArrayList<Pupil> pupils = new ArrayList<>();
 
@@ -42,6 +48,7 @@ public class Journal extends Activity {
         @Override public void run() {
             if(syncLesson()) render();
             updateSchedule();
+            greet();
             schedule.postDelayed(this,60000-System.currentTimeMillis()%60000+50);
         }
     };
@@ -59,6 +66,7 @@ public class Journal extends Activity {
         if(reviewing) preview.dismiss();
         if(editing||reviewing) toast("Урок сменился. Проверьте отметки ещё раз.");
         before.clear();
+        hideSnack();
         lesson=next;
         shift=nextShift;
         day=now.toLocalDate();
@@ -67,14 +75,15 @@ public class Journal extends Activity {
     }
     void updateSchedule() {
         if(page==0&&!Daily.schoolDay(LocalDate.now())) {
-            schedule.setText("Сегодня выходной");
+            schedule.setText("Сегодня выходной · отдыхайте");
             lessonButton.setVisibility(View.GONE);
             return;
         }
         lessonButton.setVisibility(View.VISIBLE);
         String live=Schedule.status(Schedule.minute(java.time.LocalTime.now()));
-        schedule.setText(page==0&&automatic?live:shift+"-я смена · "+Schedule.range(shift,lesson)+" · Вручную");
-        lessonButton.setText("Урок "+lesson+" ▾");
+        schedule.setText(page==0&&automatic?live:shift+"-я смена · "+Schedule.range(shift,lesson)+" · выбрано вручную");
+        lessonButton.setText("Урок "+lesson+"  ▾");
+        lessonButton.setContentDescription("Сменить урок. Сейчас урок "+lesson+(automatic&&page==0?", автоматически":", вручную"));
     }
     ScrollView scroll;
     Panel preview;
@@ -82,6 +91,7 @@ public class Journal extends Activity {
         if (key!=null && key.startsWith("sms/")) render();
     };
 
+    // ---------- Небольшие помощники для разметки ----------
     int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     void pad(View v,int x,int y) { v.setPadding(dp(x),dp(y),dp(x),dp(y)); }
     void paint(View v,int color,int radius) {
@@ -90,11 +100,27 @@ public class Journal extends Activity {
         bg.setCornerRadius(dp(radius));
         v.setBackground(bg);
     }
+    void press(View v,int color,int radius) {
+        GradientDrawable shape=new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(radius));
+        GradientDrawable mask=new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadius(dp(radius));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(dark?0x33ffffff:0x1f2f6fe4),shape,mask));
+    }
     LinearLayout box(boolean vertical) {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
         l.setGravity(Gravity.CENTER_VERTICAL);
         return l;
+    }
+    LinearLayout card() {
+        LinearLayout c=box(true);
+        paint(c,CARD,20);
+        if(!dark) c.setElevation(dp(1));
+        pad(c,16,14);
+        return c;
     }
     void grow(LinearLayout parent,View child) {
         parent.addView(child,new LinearLayout.LayoutParams(0,-2,1));
@@ -108,16 +134,45 @@ public class Journal extends Activity {
         if (bold) t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         return t;
     }
+    TextView title(String value,int size) {
+        TextView t=label(value,size,INK,true);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setLetterSpacing(-0.02f);
+        return t;
+    }
+    TextView caption(String value) {
+        TextView t=label(value.toUpperCase(ru),12,MUTED,true);
+        t.setLetterSpacing(0.06f);
+        t.setPadding(dp(4),dp(18),dp(4),dp(8));
+        return t;
+    }
     TextView button(String title,int bg,int fg,Runnable action) {
         TextView b = label(title,15,fg,true);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(dp(48));
         b.setMinWidth(dp(48));
-        paint(b,bg,15);
-        pad(b,12,8);
+        press(b,bg,16);
+        pad(b,14,8);
         b.setOnClickListener(v -> action.run());
         b.setFocusable(true);
-        b.setForeground(getDrawable(android.R.drawable.list_selector_background));
+        b.setClickable(true);
+        return b;
+    }
+    void iconLeft(TextView t,int icon,int color) {
+        t.setCompoundDrawablesRelativeWithIntrinsicBounds(icon,0,0,0);
+        t.setCompoundDrawableTintList(ColorStateList.valueOf(color));
+        t.setCompoundDrawablePadding(dp(8));
+    }
+    ImageView iconButton(int icon,String description,int bg,int fg,Runnable action) {
+        ImageView b=new ImageView(this);
+        b.setImageResource(icon);
+        b.setColorFilter(fg);
+        b.setScaleType(ImageView.ScaleType.CENTER);
+        press(b,bg,16);
+        b.setContentDescription(description);
+        b.setFocusable(true);
+        b.setClickable(true);
+        b.setOnClickListener(v->action.run());
         return b;
     }
     EditText field(String hint,String value,int type) {
@@ -129,36 +184,59 @@ public class Journal extends Activity {
         e.setTextColor(INK);
         e.setHintTextColor(MUTED);
         e.setTextSize(16);
-        e.setMinHeight(dp(48));
+        e.setMinHeight(dp(50));
         e.setOnFocusChangeListener((v,focused)->{
             GradientDrawable shape=new GradientDrawable();
             shape.setCornerRadius(dp(14));
             shape.setColor(focused?TINT:TILE);
-            if(focused) shape.setStroke(dp(1),BLUE);
+            shape.setStroke(dp(focused?2:1),focused?BLUE:LINE);
             v.setBackground(shape);
         });
-        paint(e,TILE,14);
-        pad(e,12,9);
+        GradientDrawable shape=new GradientDrawable();
+        shape.setCornerRadius(dp(14));
+        shape.setColor(TILE);
+        shape.setStroke(dp(1),LINE);
+        e.setBackground(shape);
+        pad(e,14,10);
         return e;
     }
     void toast(String message) { Toast.makeText(this,message,Toast.LENGTH_LONG).show(); }
+    int avatarColor(String name,boolean text) {
+        int[] light={0xffe3ecff,0xffe6f6ee,0xfffff0db,0xfff1e8ff,0xffffe6ee,0xffe0f4f7};
+        int[] ink={0xff2457c5,0xff0e7a52,0xff9a5a00,0xff6b3fc4,0xffb4285c,0xff0c6f80};
+        int[] night={0xff22345a,0xff173d31,0xff47351a,0xff35285a,0xff4a2333,0xff163f47};
+        int[] nightInk={0xffa9c4ff,0xff8fe3bd,0xffffcf8a,0xffcdb6ff,0xffffa9c6,0xff8ce0ee};
+        int i=Math.floorMod(name.hashCode(),light.length);
+        return text?(dark?nightInk[i]:ink[i]):(dark?night[i]:light[i]);
+    }
+    TextView avatar(Pupil p,int size) {
+        String initial=p.name.substring(0,p.name.offsetByCodePoints(0,1)).toUpperCase(ru);
+        TextView a=label(initial,size>=44?18:16,avatarColor(p.name,true),true);
+        a.setTypeface(Typeface.DEFAULT_BOLD);
+        a.setGravity(Gravity.CENTER);
+        press(a,avatarColor(p.name,false),size/2);
+        a.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
+        return a;
+    }
 
+    // ---------- Экран ----------
     @Override public void onCreate(Bundle state) {
         db=getSharedPreferences("journal",0);
         dark=db.getBoolean("dark",false);
         if(dark) {
             setTheme(android.R.style.Theme_Material_NoActionBar);
-            PAPER=0xff11151d; TILE=0xff202733; INK=0xfff3f6ff; MUTED=0xffb5c1d3;
-            TINT=0xff203752; BLUE=0xff539afa; MINT=0xff153e36; GREEN=0xff7ee8be; ROSE=0xff4d242c; RED=0xffffa6a6;
+            PAPER=0xff0e1218; CARD=0xff171d27; TILE=0xff212936; LINE=0xff2c3545;
+            INK=0xfff1f4fb; MUTED=0xffa3afc2;
+            TINT=0xff1d3354; BLUE=0xff6ea4ff; MINT=0xff123c31; GREEN=0xff7ee2b8;
+            ROSE=0xff4a2129; RED=0xffff9e9e; HONEY=0xff46351a; AMBER=0xffffcf7a;
         }
         turkmen=db.getBoolean("tm",false);
         super.onCreate(state);
         getWindow().setStatusBarColor(PAPER);
-        getWindow().setNavigationBarColor(PAPER);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR |
+        getWindow().setNavigationBarColor(CARD);
+        getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR |
             View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
 
-        if(dark)getWindow().getDecorView().setSystemUiVisibility(0);
         group = db.getString("group","");
         if(state!=null) {
             day=LocalDate.parse(state.getString("day",day.toString()));
@@ -179,152 +257,142 @@ public class Journal extends Activity {
             return;
         }
         if(state!=null) page=state.getInt("page",0);
-        FrameLayout stage=new FrameLayout(this);
+        stage=new FrameLayout(this);
         LinearLayout root=box(true);
         root.setBackgroundColor(PAPER);
-        pad(root,11,5);
         stage.addView(root);
-        LinearLayout header=box(false);
-        heading=label("",28,INK,true);
-        heading.setTypeface(Typeface.DEFAULT_BOLD);
-        heading.setLetterSpacing(-0.035f);
-        grow(header,heading);
-        add=button("＋ Ученик",TINT,BLUE,()->form(null));
-        date=button("Дата",TINT,BLUE,this::pickDay);
-        pad(date,8,4);
+
+        // Шапка: приветствие, название раздела и быстрые кнопки
+        LinearLayout header=box(true);
+        header.setPadding(dp(18),dp(10),dp(14),dp(6));
+        greeting=label("",14,MUTED,true);
+        header.addView(greeting);
+        LinearLayout titleRow=box(false);
+        heading=title("",28);
+        heading.setLetterSpacing(-0.03f);
+        grow(titleRow,heading);
+        date=button("Дата",CARD,BLUE,this::pickDay);
         date.setTextSize(14);
-        date.setCompoundDrawablesWithIntrinsicBounds(R.drawable.calendar,0,0,0);
-        date.setCompoundDrawablePadding(dp(5));
-        header.addView(date);
-        gap(header,6);
-        pad(add,8,4);
+        pad(date,12,6);
+        iconLeft(date,R.drawable.calendar,BLUE);
+        date.setContentDescription("Выбрать дату");
+        titleRow.addView(date);
+        gap(titleRow,6);
+        add=button("＋ Ученик",BLUE,WHITE,()->form(null));
         add.setTextSize(14);
-        header.addView(add);
+        pad(add,14,6);
+        add.setContentDescription("Добавить ученика");
+        titleRow.addView(add);
+        header.addView(titleRow);
         root.addView(header);
-        gap(root,6);
+
         scroll=new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
         LinearLayout content=box(true);
+        content.setPadding(dp(12),dp(4),dp(12),dp(18));
         scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        hero=new FrameLayout(this);
-        paint(hero,TINT,15);
-        hero.setClipToOutline(true);
-        ImageView banner=art(R.drawable.campus);
-        banner.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        hero.addView(banner,-1,-1);
-        LinearLayout timeBox=box(true);
-        pad(timeBox,16,6);
-        TextClock clock=new TextClock(this);
-        clock.setFormat12Hour("HH:mm");
-        clock.setFormat24Hour("HH:mm");
-        clock.setTextSize(27);
-        clock.setTypeface(Typeface.DEFAULT_BOLD);
-        clock.setLetterSpacing(-0.04f);
-        clock.setTextColor(0xff14233e);
-        timeBox.addView(clock);
 
-        hero.addView(timeBox,-1,-1);
-
+        // История: неделя и переключатель вида
         week=new HorizontalScrollView(this);
         week.setHorizontalScrollBarEnabled(false);
         days=box(false);
         week.addView(days);
         content.addView(week);
-        historyMode=button("",TINT,BLUE,()->{
+        historyMode=button("",CARD,BLUE,()->{
             byLesson=!byLesson;
             onlyAbsent=false;
             search.setText("");
             reset();
         });
         content.addView(historyMode);
+
+        // Карточка урока: что идёт сейчас, какой класс и сколько отсутствует
+        lessonCard=lessonCard();
+        content.addView(lessonCard);
+
         tabStrip=new HorizontalScrollView(this);
         tabStrip.setHorizontalScrollBarEnabled(false);
+        tabStrip.setClipToPadding(false);
         tabs=box(false);
         tabStrip.addView(tabs);
-        stats=box(false);
-        paint(stats,TILE,15);
-        pad(stats,0,2);
-        totalCount=counter("Всего",TILE,INK);
-        divider(stats);
-        here=counter("В классе",TILE,INK);
-        divider(stats);
-        awayCount=counter("Нет",TILE,INK);
-        content.addView(stats);
-        filters=box(true);
-        gap(filters,10);
-        LinearLayout line=box(false);
-        paint(line,TINT,15);
-        pad(line,10,9);
-        ring=new Ring();
-        line.addView(ring,dp(52),dp(52));
-        gap(line,8);
-        schedule=label("",14,BLUE,true);
-        grow(line,schedule);
-        gap(line,4);
-        lessonButton=button("",BLUE,WHITE,this::pickLesson);
-        pad(lessonButton,10,4);
-        line.addView(lessonButton);
-        line.setOnClickListener(v->pickLesson());
-        filters.addView(line);
-        gap(filters,10);
-        content.addView(filters);
-        content.addView(hero,-1,dp(Math.max(86,Math.min(140,(getResources().getConfiguration().screenWidthDp-22)/4))));
         content.addView(tabStrip);
-        LinearLayout tools=box(false);
-        search=field("Поиск по имени","",InputType.TYPE_CLASS_TEXT);
-        paint(search,TILE,11);
-        grow(tools,search);
-        gap(tools,8);
-        absentFilter=button("Нет",WHITE,INK,()->{onlyAbsent=!onlyAbsent;render();});
-        tools.addView(absentFilter);
-        gap(tools,6);
-        sortButton=button("Сортировка",TINT,BLUE,this::chooseSort);
-        sortButton.setTextSize(13);
-        pad(sortButton,7,5);
-        tools.addView(sortButton);
+
         roster=box(true);
-        gap(roster,8);
         shortcuts=box(false);
-        grow(shortcuts,button("Все присутствуют",MINT,GREEN,this::allPresent));
-        gap(shortcuts,6);
-        undo=button("Отменить",TINT,BLUE,this::undoChange);
+        TextView everyone=button("✓  Все на месте",MINT,GREEN,this::allPresent);
+        everyone.setContentDescription("Все присутствуют");
+        grow(shortcuts,everyone);
+        gap(shortcuts,8);
+        undo=button("↶  Отменить",CARD,BLUE,this::undoChange);
+        undo.setContentDescription("Отменить последнюю отметку");
         shortcuts.addView(undo);
         roster.addView(shortcuts);
-        gap(roster,6);
+        gap(roster,10);
+
+        LinearLayout tools=box(false);
+        search=field("Найти ученика","",InputType.TYPE_CLASS_TEXT);
+        search.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.search,0,0,0);
+        search.setCompoundDrawableTintList(ColorStateList.valueOf(MUTED));
+        search.setCompoundDrawablePadding(dp(8));
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        grow(tools,search);
+        gap(tools,8);
+        absentFilter=button("Нет",CARD,INK,()->{onlyAbsent=!onlyAbsent;render();});
+        absentFilter.setTextSize(14);
+        pad(absentFilter,12,6);
+        tools.addView(absentFilter);
+        gap(tools,8);
+        sortButton=iconButton(R.drawable.sort,"Сортировка",CARD,BLUE,this::chooseSort);
+        tools.addView(sortButton,dp(50),dp(50));
         roster.addView(tools);
         gap(roster,10);
+        tip=tipCard();
+        roster.addView(tip);
         list=box(true);
         roster.addView(list);
         content.addView(roster);
         settings=box(true);
         content.addView(settings);
+
         send=button("",BLUE,WHITE,this::review);
-        root.addView(send,-1,dp(50));
-        gap(root,7);
+        send.setTextSize(16);
+        iconLeft(send,R.drawable.mail,WHITE);
+        if(!dark) send.setElevation(dp(3));
+        LinearLayout.LayoutParams sendSize=new LinearLayout.LayoutParams(-1,dp(54));
+        sendSize.setMargins(dp(14),dp(4),dp(14),dp(8));
+        root.addView(send,sendSize);
+
+        // Нижнее меню
         LinearLayout nav=box(false);
-        paint(nav,PAPER,26);
-        nav.setElevation(dp(1));
-        pad(nav,4,4);
+        GradientDrawable navBg=new GradientDrawable();
+        navBg.setColor(CARD);
+        navBg.setCornerRadii(new float[]{dp(24),dp(24),dp(24),dp(24),0,0,0,0});
+        nav.setBackground(navBg);
+        nav.setElevation(dp(10));
+        nav.setPadding(dp(4),dp(8),dp(4),dp(8));
         int[] icons={R.drawable.journal,R.drawable.people,R.drawable.history,R.drawable.chart,R.drawable.gear};
         for(int i=0;i<items.length;i++) {
             final int index=i;
             LinearLayout item=box(true);
             item.setGravity(Gravity.CENTER);
-            pad(item,0,5);
             ImageView icon=art(icons[i]);
-            pad(icon,7,7);
-            item.addView(icon,dp(36),dp(36));
+            icon.setScaleType(ImageView.ScaleType.CENTER);
+            item.addView(icon,dp(58),dp(32));
             gap(item,4);
-            TextView title=label(names[i],11,MUTED,true);
-            item.addView(title,-2,-2);
+            TextView name=label(names[i],11,MUTED,true);
+            name.setSingleLine();
+            item.addView(name,-2,-2);
             item.setOnClickListener(v->navigate(index));
             item.setFocusable(true);
+            item.setContentDescription(names[i]);
             grow(nav,item);
             items[i]=item;
             navIcons[i]=icon;
-            navLabels[i]=title;
+            navLabels[i]=name;
         }
+        this.nav=nav;
         root.addView(nav);
         setContentView(stage);
         sortPupils();
@@ -338,6 +406,76 @@ public class Journal extends Activity {
             public void onTextChanged(CharSequence s,int a,int b,int c) {}
             public void afterTextChanged(Editable s) { query=s.toString().trim().toLowerCase(ru);reset(); }
         });
+    }
+    LinearLayout lessonCard() {
+        LinearLayout card=box(true);
+        GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            dark?new int[]{0xff27508f,0xff1a3466}:new int[]{0xff3f86f5,0xff2557d6});
+        bg.setCornerRadius(dp(24));
+        card.setBackground(bg);
+        if(!dark) card.setElevation(dp(4));
+        card.setPadding(dp(18),dp(14),dp(14),dp(16));
+        LinearLayout top=box(false);
+        schedule=label("",13,0xe6ffffff,true);
+        schedule.setMaxLines(2);
+        grow(top,schedule);
+        gap(top,8);
+        lessonButton=label("",14,WHITE,true);
+        lessonButton.setGravity(Gravity.CENTER);
+        lessonButton.setMinHeight(dp(40));
+        GradientDrawable chip=new GradientDrawable();
+        chip.setColor(0x33ffffff);
+        chip.setCornerRadius(dp(20));
+        chip.setStroke(dp(1),0x40ffffff);
+        lessonButton.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40ffffff),chip,null));
+        lessonButton.setPadding(dp(14),0,dp(14),0);
+        lessonButton.setOnClickListener(v->pickLesson());
+        lessonButton.setFocusable(true);
+        top.addView(lessonButton);
+        card.addView(top);
+        gap(card,10);
+        LinearLayout middle=box(false);
+        ring=new Ring();
+        middle.addView(ring,dp(72),dp(72));
+        gap(middle,14);
+        LinearLayout text=box(true);
+        classLine=label("",26,WHITE,true);
+        classLine.setTypeface(Typeface.DEFAULT_BOLD);
+        classLine.setLetterSpacing(-0.02f);
+        text.addView(classLine);
+        gap(text,2);
+        counts=label("",15,0xf2ffffff,false);
+        text.addView(counts);
+        grow(middle,text);
+        card.addView(middle);
+        card.setOnClickListener(v->{if(lessonButton.getVisibility()==View.VISIBLE)pickLesson();});
+        return card;
+    }
+    LinearLayout tipCard() {
+        LinearLayout c=box(false);
+        paint(c,TINT,18);
+        c.setPadding(dp(14),dp(12),dp(8),dp(12));
+        c.setGravity(Gravity.TOP);
+        ImageView i=art(R.drawable.help);
+        i.setColorFilter(BLUE);
+        c.addView(i,dp(22),dp(22));
+        gap(c,10);
+        LinearLayout text=box(true);
+        text.addView(label("Как отмечать",15,INK,true));
+        gap(text,3);
+        TextView body=label("Нажмите на статус ученика — «Нет в школе». Нажмите ещё раз — снова «Здесь». Кнопка «⋯» — пропуск одного урока, опоздание или «пришёл позже».",14,MUTED,false);
+        body.setLineSpacing(dp(2),1);
+        text.addView(body);
+        gap(text,8);
+        TextView ok=label("Понятно",14,BLUE,true);
+        ok.setPadding(0,dp(4),dp(12),dp(4));
+        ok.setOnClickListener(v->{db.edit().putBoolean("tipSeen",true).apply();c.setVisibility(View.GONE);});
+        text.addView(ok);
+        grow(c,text);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(10);
+        c.setLayoutParams(lp);
+        return c;
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
@@ -362,43 +500,61 @@ public class Journal extends Activity {
         if(schedule!=null) schedule.removeCallbacks(tick);
         super.onPause();
     }
-    int BLUE=0xff3979ed,TINT=0xffeff4ff;
+    @Override public void onBackPressed() {
+        if(subPage) {preferences();return;}
+        if(page!=0) {navigate(0);return;}
+        super.onBackPressed();
+    }
     final String[] names={"Журнал","Классы","История","Аналитика","Настройки"};
     final LinearLayout[] items=new LinearLayout[names.length];
     final ImageView[] navIcons=new ImageView[names.length];
     final TextView[] navLabels=new TextView[names.length];
     int page;
-    TextView heading,add,here,awayCount,simChoice,totalCount;
+    boolean subPage;
+    TextView heading,greeting,add,simChoice,classLine,counts;
     HorizontalScrollView week;
-    LinearLayout days;
+    LinearLayout days,nav,tip;
+    FrameLayout stage;
     Updates updates;
     LocalDate paintedDay,paintedToday;
-    LinearLayout stats,filters,roster,settings;
-    FrameLayout hero;
+    LinearLayout lessonCard,roster,settings;
     Ring ring;
 
+    String teacher() { return db.getString("teacher","Сельби Сапаровна").trim(); }
+    void greet() {
+        if(greeting==null) return;
+        int hour=java.time.LocalTime.now().getHour();
+        String hello=hour<5?"Доброй ночи":hour<12?"Доброе утро":hour<18?"Добрый день":"Добрый вечер";
+        String name=teacher();
+        greeting.setText(name.isEmpty()?hello:hello+", "+name);
+        greeting.setVisibility(page==0?View.VISIBLE:View.GONE);
+    }
     void welcome(FrameLayout stage) {
         LinearLayout cover=box(true);
         cover.setGravity(Gravity.CENTER);
         cover.setClickable(true);
         cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-            dark?new int[]{PAPER,TILE,PAPER}:new int[]{0xffd9ecff,0xfffcfcff,0xffdeeaff}));
+            dark?new int[]{PAPER,TILE,PAPER}:new int[]{0xffdbe9ff,0xfffbfcff,0xffe3ecff}));
         FrameLayout scene=new FrameLayout(this);
-        paint(scene,WHITE,26);
+        paint(scene,WHITE,28);
         scene.setClipToOutline(true);
+        scene.setElevation(dp(6));
         ImageView art=art(R.drawable.campus);
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
         scene.addView(art,-1,-1);
         int width=Math.min(440,getResources().getConfiguration().screenWidthDp-48);
         cover.addView(scene,dp(width),dp(width/3));
-        gap(cover,22);
-        TextView hello=label("Здравствуйте,",23,BLUE,true);
-        TextView who=label("Сельби Сапаровна!",28,INK,true);
+        gap(cover,26);
+        String name=teacher();
+        TextView hello=label(name.isEmpty()?"Учитель онлайн":"Здравствуйте,",22,BLUE,true);
+        TextView who=title(name.isEmpty()?"Здравствуйте!":name+"!",30);
         who.setGravity(Gravity.CENTER);
-        who.setLetterSpacing(-0.035f);
-        who.setTypeface(Typeface.DEFAULT_BOLD);
+        who.setPadding(dp(24),0,dp(24),0);
+        TextView today=label(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM",ru)),16,MUTED,false);
         cover.addView(hello,-2,-2);
         cover.addView(who,-2,-2);
+        gap(cover,8);
+        cover.addView(today,-2,-2);
         stage.addView(cover,-1,-1);
         if(android.animation.ValueAnimator.areAnimatorsEnabled()) {
             art.setScaleX(1.16f);
@@ -406,6 +562,7 @@ public class Journal extends Activity {
             art.animate().scaleX(1).scaleY(1).setDuration(1650).start();
             reveal(hello,130);
             reveal(who,320);
+            reveal(today,480);
         }
         Runnable dismiss=()->cover.animate().alpha(0).translationY(-dp(12)).setDuration(280)
             .withEndAction(()->stage.removeView(cover)).start();
@@ -417,18 +574,6 @@ public class Journal extends Activity {
         view.setAlpha(0f);
         view.animate().alpha(1).translationY(0).setStartDelay(delay).setDuration(330)
             .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-    }
-    TextView counter(String caption,int bg,int color) {
-        LinearLayout card=box(true);
-        card.setGravity(Gravity.CENTER);
-        paint(card,bg,20);
-        pad(card,3,7);
-        TextView number=label("0",19,color,true);
-        number.setTypeface(Typeface.DEFAULT_BOLD);
-        card.addView(number,-2,-2);
-        card.addView(label(caption,13,color,true),-2,-2);
-        grow(stats,card);
-        return number;
     }
     class Ring extends View {
         final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -443,22 +588,24 @@ public class Journal extends Activity {
             setContentDescription(value<0?"Нет учеников":"Посещаемость "+value+"%");
             if(animator!=null) animator.cancel();
             animator=android.animation.ValueAnimator.ofFloat(fraction,Math.max(value,0)/100f);
-            animator.setDuration(410);
+            animator.setDuration(450);
+            animator.setInterpolator(new android.view.animation.DecelerateInterpolator());
             animator.addUpdateListener(a->{fraction=(float)a.getAnimatedValue();invalidate();});
             animator.start();
         }
         @Override protected void onDraw(Canvas c) {
-            float s=getWidth()/2f,r=s-dp(6);
+            float s=getWidth()/2f,r=s-dp(5);
             brush.setStyle(Paint.Style.STROKE);
-            brush.setStrokeWidth(dp(5));
-            brush.setColor(target<0?0xffdce2ed:0xffff897e);
+            brush.setStrokeCap(Paint.Cap.ROUND);
+            brush.setStrokeWidth(dp(7));
+            brush.setColor(0x33ffffff);
             c.drawCircle(s,s,r,brush);
-            brush.setColor(0xff00ac80);
-            c.drawArc(s-r,s-r,s+r,s+r,-90,360*fraction,false,brush);
+            brush.setColor(fraction>=0.999f?0xff8ff0c6:Color.WHITE);
+            if(fraction>0) c.drawArc(s-r,s-r,s+r,s+r,-90,360*fraction,false,brush);
             brush.setStyle(Paint.Style.FILL);
-            brush.setColor(INK);
+            brush.setColor(Color.WHITE);
             brush.setTypeface(Typeface.DEFAULT_BOLD);
-            brush.setTextSize(dp(12));
+            brush.setTextSize(dp(16));
             brush.setTextAlign(Paint.Align.CENTER);
             c.drawText(target<0?"—":Math.round(fraction*100)+"%",s,s-(brush.ascent()+brush.descent())/2,brush);
         }
@@ -466,6 +613,8 @@ public class Journal extends Activity {
     void navigate(int next) {
         if(next==0 && page!=0) automatic=true;
         before.clear();
+        hideSnack();
+        subPage=false;
         if(next==2) {
             if(page!=2) day=LocalDate.now();
             day=Daily.latest(day);
@@ -473,24 +622,22 @@ public class Journal extends Activity {
         }
         page=next;
         for(int i=0;i<items.length;i++) {
-            LinearLayout item=items[i];
-            paint(navIcons[i],i==page?BLUE:TILE,10);
-            item.setSelected(i==page);
-            navIcons[i].setColorFilter(i==page?WHITE:0xff8a91a1);
-            navLabels[i].setTextColor(i==page?BLUE:MUTED);
+            boolean on=i==page;
+            if(on) paint(navIcons[i],TINT,16); else navIcons[i].setBackground(null);
+            items[i].setSelected(on);
+            navIcons[i].setColorFilter(on?BLUE:MUTED);
+            navLabels[i].setTextColor(on?BLUE:MUTED);
+            navLabels[i].setTypeface(on?Typeface.DEFAULT_BOLD:Typeface.create("sans-serif-medium",Typeface.NORMAL));
         }
         heading.setText(names[page]);
+        greet();
         date.setVisibility(page==2?View.VISIBLE:View.GONE);
         week.setVisibility(date.getVisibility());
         historyMode.setVisibility(date.getVisibility());
         add.setVisibility(page<2?View.VISIBLE:View.GONE);
-        hero.setVisibility(page==0?View.VISIBLE:View.GONE);
-        stats.setVisibility(page==0||page==2?View.VISIBLE:View.GONE);
-        filters.setVisibility(stats.getVisibility());
         roster.setVisibility(page>=3?View.GONE:View.VISIBLE);
         settings.setVisibility(page>=3?View.VISIBLE:View.GONE);
         send.setVisibility(page==0?View.VISIBLE:View.GONE);
-        absentFilter.setVisibility(page==1?View.GONE:View.VISIBLE);
         onlyAbsent=false;
         syncLesson();
         applyPlan();
@@ -512,41 +659,59 @@ public class Journal extends Activity {
         return "{дата} • {смена}-nji çalşyk • {имя} ({класс}) — "+
             (school?"şu gün mekdebe gelmedi.":"№ {урок} sapaga gatnaşmady.");
     }
+    TextView back(String text) {
+        TextView b=label("‹  "+text,15,BLUE,true);
+        b.setMinHeight(dp(44));
+        b.setGravity(Gravity.CENTER_VERTICAL);
+        b.setPadding(dp(4),0,dp(12),0);
+        b.setOnClickListener(v->preferences());
+        return b;
+    }
     void smsSettings() {
+        subPage=true;
         settings.removeAllViews();
-        gap(settings,14);
-        settings.addView(button("‹  Настройки",TINT,BLUE,this::preferences));
-        gap(settings,12);
-        settings.addView(label("Язык рассылки",18,INK,true));
+        gap(settings,4);
+        settings.addView(back("Настройки"),-2,-2);
+        settings.addView(caption("Язык рассылки"));
         LinearLayout languages=box(false);
+        paint(languages,TILE,18);
+        pad(languages,4,4);
         for(int i=0;i<2;i++) {
             boolean tm=i==1;
-            grow(languages,button(tm?"Türkmençe":"Русский",turkmen==tm?BLUE:TILE,turkmen==tm?WHITE:INK,()->{
+            boolean on=turkmen==tm;
+            TextView b=button(tm?"Türkmençe":"Русский",on?CARD:TILE,on?BLUE:MUTED,()->{
                 turkmen=tm;db.edit().putBoolean("tm",tm).apply();smsSettings();
-            }));
+            });
+            if(on&&!dark) b.setElevation(dp(1));
+            b.setSelected(on);
+            grow(languages,b);
         }
         settings.addView(languages);
-        gap(settings,12);
-        settings.addView(label("Карта для отправки",18,INK,true));
-        gap(settings,8);
-        settings.addView(button(simLabel()+"  ▾",TILE,BLUE,this::chooseSim));
-        gap(settings,20);
-        settings.addView(label("Шаблоны сообщений",18,INK,true));
-        TextView hint=label("Вставьте {имя}, {класс}, {дата}, {смена} или {урок}. Они заменятся данными ученика. Номер урока нужен только для пропуска занятия.",15,MUTED,false);
-        pad(hint,0,10);
+        settings.addView(caption("SIM-карта для отправки"));
+        LinearLayout simCard=card();
+        simCard.addView(row(R.drawable.mail,"Отправлять с карты",simLabel(),this::chooseSim));
+        settings.addView(simCard);
+        settings.addView(caption("Шаблоны сообщений"));
+        TextView hint=label("Вставьте {имя}, {класс}, {дата}, {смена} или {урок} — они заменятся данными ученика. Номер урока нужен только для пропуска занятия.",14,MUTED,false);
+        hint.setLineSpacing(dp(2),1);
+        hint.setPadding(dp(4),0,dp(4),dp(10));
         settings.addView(hint);
         editor(true);
         editor(false);
-        TextView note=label("Статус SMS виден в журнале и истории рядом с учеником. При ошибке проверьте причину перед повторной отправкой.",14,MUTED,false);
-        pad(note,0,12);
+        TextView note=label("Статус SMS виден в журнале рядом с учеником. При ошибке проверьте причину перед повторной отправкой.",14,MUTED,false);
+        note.setPadding(dp(4),dp(4),dp(4),dp(12));
         settings.addView(note);
     }
     void editor(boolean school) {
         String key=templateKey(school), original=defaultText(school);
-        LinearLayout card=box(true);
-        paint(card,TILE,16);
-        pad(card,14,14);
-        card.addView(label(school?"Нет в школе":"Нет на уроке",17,INK,true));
+        LinearLayout card=card();
+        LinearLayout head=box(false);
+        View dot=new View(this);
+        paint(dot,school?RED:AMBER,5);
+        head.addView(dot,dp(10),dp(10));
+        gap(head,8);
+        head.addView(label(school?"Нет в школе":"Нет на уроке",17,INK,true));
+        card.addView(head);
         gap(card,10);
         EditText text=field("Текст сообщения",db.getString(key,original),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         text.setSingleLine(false);
@@ -554,9 +719,20 @@ public class Journal extends Activity {
         text.setGravity(Gravity.TOP);
         text.setFilters(new InputFilter[]{new InputFilter.LengthFilter(420)});
         card.addView(text);
-        gap(card,8);
+        gap(card,10);
+        Pupil sample=new Pupil("sample","Иванова Айгуль","7А","+99361000000");
+        TextView example=label("",13,MUTED,false);
+        Runnable refresh=()->example.setText("Пример: "+sample.fill(text.getText().toString(),LocalDate.now(),school?0:lesson,shift));
+        refresh.run();
+        text.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+            public void onTextChanged(CharSequence s,int a,int b,int c){}
+            public void afterTextChanged(Editable s){refresh.run();}
+        });
+        card.addView(example);
+        gap(card,10);
         LinearLayout actions=box(false);
-        grow(actions,button("Сбросить",PAPER,BLUE,()->text.setText(original)));
+        grow(actions,button("Сбросить",TILE,BLUE,()->text.setText(original)));
         gap(actions,8);
         grow(actions,button("Сохранить",BLUE,WHITE,()->{
             String value=text.getText().toString().trim();
@@ -565,7 +741,7 @@ public class Journal extends Activity {
                 return;
             }
             db.edit().putString(key,value).apply();
-            toast("Шаблон сохранён");
+            snack("Шаблон сохранён",null);
         }));
         card.addView(actions);
         settings.addView(card);
@@ -609,43 +785,43 @@ public class Journal extends Activity {
         new Panel.Builder(this).icon(R.drawable.mail).setTitle("Отправлять с карты")
             .setItems(names,(d,i)->{
                 db.edit().putInt("sim",i==0?-1:cards.get(i-1).getSubscriptionId()).apply();
-                if(page==4) smsSettings();
+                if(page==4&&subPage) smsSettings();
                 if(preview!=null&&preview.isShowing()) simChoice.setText(simLabel()+"  ▾");
             }).show();
     }
     void reset() { scroll.scrollTo(0,0);render(); }
-    void divider(LinearLayout parent) {
-        View line=new View(this);
-        line.setBackgroundColor(0xffe1e3e7);
-        parent.addView(line,dp(1),dp(30));
-    }
     void drawWeek(LocalDate today) {
         if(day.equals(paintedDay)&&today.equals(paintedToday)) return;
         paintedDay=day;
         paintedToday=today;
         days.removeAllViews();
-        days.setPadding(0,dp(8),0,dp(12));
+        days.setPadding(0,dp(4),0,dp(12));
         LocalDate first=day.minusDays(day.getDayOfWeek().getValue()-1);
         String[] shortNames={"Пон","Вто","Сре","Чет","Пят","Суб"};
-        int width=Math.max(dp(48),(getResources().getDisplayMetrics().widthPixels-dp(52))/6);
+        int width=Math.max(dp(48),(getResources().getDisplayMetrics().widthPixels-dp(28)-dp(6*5))/6);
         for(int i=0;i<6;i++) {
             LocalDate value=first.plusDays(i);
             boolean selected=value.equals(day);
             LinearLayout cell=box(true);
             cell.setGravity(Gravity.CENTER);
-            paint(cell,selected?BLUE:TILE,9);
-            TextView number=label(String.valueOf(value.getDayOfMonth()),19,selected?WHITE:INK,true);
+            press(cell,selected?BLUE:CARD,16);
+            if(!dark&&!selected) cell.setElevation(dp(1));
+            cell.addView(label(shortNames[i],13,selected?0xe6ffffff:MUTED,true),-2,-2);
+            gap(cell,2);
+            TextView number=label(String.valueOf(value.getDayOfMonth()),20,selected?WHITE:INK,true);
             number.setTypeface(Typeface.DEFAULT_BOLD);
             cell.addView(number,-2,-2);
-            gap(cell,2);
-            cell.addView(label(shortNames[i],15,selected?WHITE:INK,false),-2,-2);
+            View mark=new View(this);
+            paint(mark,value.equals(today)?(selected?WHITE:BLUE):Color.TRANSPARENT,3);
+            gap(cell,3);
+            cell.addView(mark,dp(5),dp(5));
             cell.setSelected(selected);
             cell.setFocusable(true);
             cell.setContentDescription(value.format(DateTimeFormatter.ofPattern("EEEE, d MMMM",ru)));
             cell.setEnabled(!value.isAfter(today));
             cell.setAlpha(cell.isEnabled()?1f:0.4f);
             cell.setOnClickListener(v->selectDay(value));
-            days.addView(cell,width,dp(64));
+            days.addView(cell,width,dp(72));
             if(i<5) gap(days,6);
             if(selected) week.post(()->week.scrollTo(Math.max(0,cell.getRight()-week.getWidth()),0));
         }
@@ -659,7 +835,8 @@ public class Journal extends Activity {
         if(request==Updates.PERMISSION && updates!=null) updates.resumeInstall();
     }
     boolean byLesson=false;
-    TextView historyMode,sortButton;
+    TextView historyMode;
+    ImageView sortButton;
     boolean daily() {return page==2&&!byLesson;}
     void selectDay(LocalDate value) {
         if(!Daily.schoolDay(value)||value.isAfter(LocalDate.now())) return;
@@ -672,48 +849,53 @@ public class Journal extends Activity {
     }
     void pickDay() {
         LinearLayout panel=box(true);
-        pad(panel,10,8);
+        pad(panel,12,8);
         ScrollView viewport=new ScrollView(this);
         viewport.addView(panel);
         Panel dialog=new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Выберите дату").setView(viewport)
             .setNegativeButton("Закрыть",null)
-            .setPositiveButton("К последней дате",(d,i)->selectDay(Daily.latest(LocalDate.now()))).create();
+            .setPositiveButton("Сегодня",(d,i)->selectDay(Daily.latest(LocalDate.now()))).create();
         month(panel,dialog,day.withDayOfMonth(1));
         dialog.show();
     }
     void month(LinearLayout panel,Panel dialog,LocalDate first) {
         panel.removeAllViews();
         LinearLayout top=box(false);
-        top.addView(button("‹",TINT,BLUE,()->month(panel,dialog,first.minusMonths(1))));
-        TextView title=label(first.format(DateTimeFormatter.ofPattern("LLLL yyyy",ru)),17,INK,true);
+        top.addView(button("‹",TILE,BLUE,()->month(panel,dialog,first.minusMonths(1))));
+        String name=first.format(DateTimeFormatter.ofPattern("LLLL yyyy",ru));
+        TextView title=title(name.substring(0,1).toUpperCase(ru)+name.substring(1),18);
         title.setGravity(Gravity.CENTER);
         grow(top,title);
-        TextView next=button("›",TINT,BLUE,()->month(panel,dialog,first.plusMonths(1)));
+        TextView next=button("›",TILE,BLUE,()->month(panel,dialog,first.plusMonths(1)));
         next.setEnabled(!first.plusMonths(1).isAfter(LocalDate.now()));
         next.setAlpha(next.isEnabled()?1f:0.3f);
         top.addView(next);
         panel.addView(top);
         LinearLayout labels=box(false);
-        for(String name:new String[]{"Пн","Вт","Ср","Чт","Пт","Сб"}) {
-            TextView t=label(name,14,MUTED,true);
+        for(String n:new String[]{"Пн","Вт","Ср","Чт","Пт","Сб"}) {
+            TextView t=label(n,13,MUTED,true);
             t.setGravity(Gravity.CENTER);
             pad(t,0,10);
             grow(labels,t);
         }
         panel.addView(labels);
+        LocalDate today=LocalDate.now();
         LocalDate start=first.minusDays(first.getDayOfWeek().getValue()-1);
         if(!Daily.schoolDay(first)) start=first.plusDays(1);
         for(;!start.isAfter(first.plusMonths(1).minusDays(1));start=start.plusWeeks(1)) {
             LinearLayout row=box(false);
             for(int i=0;i<6;i++) {
                 LocalDate value=start.plusDays(i);
-                boolean chosen=value.equals(day);
-                TextView cell=button(value.getMonth()==first.getMonth()?""+value.getDayOfMonth():"",
-                    chosen?BLUE:PAPER,chosen?WHITE:INK,()->{dialog.dismiss();selectDay(value);});
+                boolean chosen=value.equals(day), inMonth=value.getMonth()==first.getMonth();
+                TextView cell=button(inMonth?""+value.getDayOfMonth():"",
+                    chosen?BLUE:value.equals(today)?TINT:Color.TRANSPARENT,chosen?WHITE:value.equals(today)?BLUE:INK,()->{dialog.dismiss();selectDay(value);});
                 pad(cell,0,0);
-                cell.setEnabled(value.getMonth()==first.getMonth()&&!value.isAfter(LocalDate.now()));
+                cell.setTextSize(16);
+                cell.setEnabled(inMonth&&!value.isAfter(today));
                 if(!cell.isEnabled()) cell.setAlpha(.28f);
-                grow(row,cell);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),1);
+                lp.setMargins(dp(2),dp(2),dp(2),dp(2));
+                row.addView(cell,lp);
             }
             panel.addView(row);
         }
@@ -734,23 +916,24 @@ public class Journal extends Activity {
                 RadioButton b=new RadioButton(this);
                 b.setId(View.generateViewId());
                 b.setText(labels[n]);
-                b.setMinHeight(dp(48));
+                b.setTextSize(16);
+                b.setMinHeight(dp(50));
                 b.setTextColor(INK);
-                b.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));
-                b.setPadding(dp(6),0,0,0);
+                b.setButtonTintList(ColorStateList.valueOf(BLUE));
+                b.setPadding(dp(8),0,0,0);
                 options.addView(b);
                 if(flags[i]==(n==0)) options.check(b.getId());
             }
             options.setOnCheckedChangeListener((v,id)->flags[index]=id==v.getChildAt(0).getId());
-            paint(options,TILE,15);
-            pad(options,8,2);
+            paint(options,TILE,16);
+            pad(options,10,2);
             gap(body,7);
             body.addView(options);
-            gap(body,12);
+            gap(body,14);
         }
         ScrollView viewport=new ScrollView(this);
         viewport.addView(body);
-        new Panel.Builder(this).icon(R.drawable.gear).setTitle("Сортировка").setView(viewport)
+        new Panel.Builder(this).icon(R.drawable.sort).setTitle("Сортировка").setView(viewport)
             .setNegativeButton("Отмена",null).setPositiveButton("Применить",(d,i)->{
                 db.edit().putBoolean("senior",flags[0]).putBoolean("reverseName",flags[1]).apply();
                 sortPupils();
@@ -762,31 +945,64 @@ public class Journal extends Activity {
     void renderDay() {
         int count=0;
         String previous="";
-        TextView heading=label("",17,INK,true);
-        pad(heading,4,10);
+        TextView heading=title("",18);
+        heading.setPadding(dp(4),dp(6),dp(4),dp(4));
         list.addView(heading);
+        LinearLayout group=null;
         for(Pupil p:pupils) {
             if(!p.name.toLowerCase(ru).contains(query)) continue;
             String detail=Daily.details(p,day,key->db.getBoolean("away/"+key,false));
             if(detail.isEmpty()) continue;
-            if(!previous.equals(p.group)) {
+            if(!previous.equals(p.group)||group==null) {
                 previous=p.group;
-                TextView section=label(p.group+" класс",16,BLUE,true);
-                pad(section,4,8);
-                list.addView(section);
+                list.addView(caption(p.group+" класс"));
+                group=card();
+                pad(group,6,4);
+                list.addView(group);
+            } else {
+                View line=new View(this);
+                line.setBackgroundColor(LINE);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));
+                lp.setMarginStart(dp(62));
+                group.addView(line,lp);
             }
             count++;
-            LinearLayout row=box(true);
-            paint(row,TILE,15);
-            pad(row,14,12);
-            row.addView(label(p.name,17,INK,true));
-            gap(row,4);
-            row.addView(label(detail,14,MUTED,false));
-            list.addView(row);
-            gap(list,6);
+            LinearLayout row=box(false);
+            pad(row,10,10);
+            row.addView(avatar(p,40));
+            gap(row,12);
+            LinearLayout text=box(true);
+            text.addView(label(p.name,16,INK,true));
+            gap(text,2);
+            text.addView(label(detail,14,detail.contains("нет в школе")?RED:AMBER,false));
+            grow(row,text);
+            press(row,CARD,14);
+            row.setOnClickListener(v->profile(p));
+            group.addView(row);
         }
         heading.setText((query.isEmpty()?"Отсутствовали":"Найдено")+" · "+count);
-        if(count==0) list.addView(label(query.isEmpty()?"За этот день нет отметок об отсутствии":"Никого не нашли",16,MUTED,false));
+        if(count==0) empty(R.drawable.books,query.isEmpty()?"Все были на месте":"Никого не нашли",
+            query.isEmpty()?"За этот день нет отметок об отсутствии.":"Проверьте написание имени.");
+    }
+    void empty(int picture,String head,String body) {
+        LinearLayout c=card();
+        c.setGravity(Gravity.CENTER_HORIZONTAL);
+        pad(c,20,22);
+        c.addView(art(picture),-1,dp(110));
+        gap(c,10);
+        TextView t=title(head,20);
+        t.setGravity(Gravity.CENTER);
+        c.addView(t);
+        if(body!=null) {
+            gap(c,6);
+            TextView b=label(body,15,MUTED,false);
+            b.setGravity(Gravity.CENTER);
+            b.setLineSpacing(dp(2),1);
+            c.addView(b);
+        }
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.topMargin=dp(6);
+        list.addView(c,lp);
     }
     ImageView art(int resource) {
         ImageView image=new ImageView(this);
@@ -797,16 +1013,18 @@ public class Journal extends Activity {
     }
     void rebuildTabs() {
         tabs.removeAllViews();
-        Set<String> groups=new LinkedHashSet<>();
-        for(Pupil p:pupils) groups.add(p.group);
-        if(!groups.contains(group)) group=groups.isEmpty()?"":groups.iterator().next();
+        Map<String,Integer> groups=new LinkedHashMap<>();
+        for(Pupil p:pupils) groups.merge(p.group,1,Integer::sum);
+        if(!groups.containsKey(group)) group=groups.isEmpty()?"":groups.keySet().iterator().next();
         db.edit().putString("group",group).apply();
         tabStrip.setVisibility(groups.isEmpty()?View.GONE:View.VISIBLE);
-        tabs.setPadding(0,dp(10),0,dp(10));
-        for(String g:groups) {
+        tabs.setPadding(dp(2),dp(12),dp(2),dp(12));
+        for(Map.Entry<String,Integer> e:groups.entrySet()) {
+            String g=e.getKey();
             boolean active=g.equals(group);
-            TextView t=button(g,active?BLUE:TILE,active?WHITE:INK,()->{
+            TextView t=button(g,active?INK:CARD,active?(dark?PAPER:WHITE):INK,()->{
                 before.clear();
+                hideSnack();
                 group=g;
                 onlyAbsent=false;
                 search.setText("");
@@ -814,12 +1032,19 @@ public class Journal extends Activity {
                 reset();
                 reveal(list,0);
             });
+            if(active&&dark) {press(t,BLUE,16);t.setTextColor(WHITE);}
+            if(!active&&!dark) t.setElevation(dp(1));
+            SpannableString text=new SpannableString(g+"  "+e.getValue());
+            text.setSpan(new android.text.style.ForegroundColorSpan(active?0xb3ffffff:MUTED),g.length(),text.length(),0);
+            text.setSpan(new android.text.style.RelativeSizeSpan(.8f),g.length(),text.length(),0);
+            t.setText(text);
+            t.setContentDescription(g+", учеников: "+e.getValue());
             t.setSelected(active);
-            t.setMinHeight(dp(40));
-            t.setMinWidth(dp(60));
+            t.setMinHeight(dp(44));
+            t.setMinWidth(dp(64));
             t.setTextSize(17);
             tabs.addView(t);
-            gap(tabs,7);
+            gap(tabs,8);
             if(active) tabStrip.post(()->tabStrip.smoothScrollTo(t.getLeft()-(tabStrip.getWidth()-t.getWidth())/2,0));
         }
     }
@@ -828,13 +1053,14 @@ public class Journal extends Activity {
         boolean live=page==0 && day.equals(LocalDate.now());
         int offset=live?1:0;
         String[] choices=new String[2*Schedule.COUNT+offset];
-        if(live) choices[0]="Авто по времени";
+        if(live) choices[0]="Авто — по времени звонков";
         for(int s=1;s<=2;s++) for(int n=1;n<=Schedule.COUNT;n++)
             choices[(s-1)*Schedule.COUNT+n-1+offset]=s+"-я смена · "+n+" урок · "+Schedule.range(s,n);
-        new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Смена и урок")
+        sheet=new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Смена и урок")
             .setSingleChoiceItems(choices,live&&automatic?0:(shift-1)*Schedule.COUNT+lesson-1+offset,(d,i)->{
                 automatic=live&&i==0;
                 before.clear();
+                hideSnack();
                 if(automatic) {syncLesson();applyPlan();}
                 else {
                     shift=1+(i-offset)/Schedule.COUNT;
@@ -864,51 +1090,195 @@ public class Journal extends Activity {
         choices.add("Нет занятия");
         for(Pupil p:pupils) choices.add(p.group);
         String[] classes=choices.toArray(new String[0]);
-        LinearLayout body=box(true);pad(body,16,6);
-        String[] weekdays={"Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"};
-        Panel dialog=new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Расписание").setPositiveButton("Готово",null).create();
-        body.addView(button(weekdays[weekday-1]+"  ▾",TINT,BLUE,()->
-            new Panel.Builder(this).icon(R.drawable.calendar).setTitle("День недели").setItems(weekdays,(d,i)->{dialog.dismiss();timetable(i+1,half);}).show()));
+        LinearLayout body=box(true);
+        pad(body,16,6);
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(body);
+        new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Расписание классов").setView(viewport)
+            .setPositiveButton("Готово",null).show();
+        fillTimetable(body,classes,weekday,half);
+    }
+    void fillTimetable(LinearLayout body,String[] classes,int weekday,int half) {
+        body.removeAllViews();
+        String[] weekdays={"Пн","Вт","Ср","Чт","Пт","Сб"};
+        String[] full={"Понедельник","Вторник","Среда","Четверг","Пятница","Суббота"};
+        LinearLayout dayRow=box(false);
+        paint(dayRow,TILE,16);
+        pad(dayRow,3,3);
+        for(int i=1;i<=6;i++) {
+            int d=i;
+            boolean on=d==weekday;
+            TextView b=button(weekdays[i-1],on?BLUE:TILE,on?WHITE:INK,()->fillTimetable(body,classes,d,half));
+            pad(b,0,0);
+            b.setTextSize(14);
+            b.setContentDescription(full[i-1]);
+            b.setSelected(on);
+            grow(dayRow,b);
+        }
+        body.addView(dayRow);
+        gap(body,8);
         LinearLayout shifts=box(false);
+        paint(shifts,TILE,16);
+        pad(shifts,3,3);
         for(int i=1;i<=2;i++){
             int s=i;
-            grow(shifts,button(s+"-я смена",s==half?BLUE:TILE,s==half?Color.WHITE:INK,()->{
-                dialog.dismiss();timetable(weekday,s);
-            }));
+            boolean on=s==half;
+            TextView b=button(s+"-я смена",on?CARD:TILE,on?BLUE:MUTED,()->fillTimetable(body,classes,weekday,s));
+            if(on&&!dark) b.setElevation(dp(1));
+            b.setSelected(on);
+            grow(shifts,b);
         }
-        gap(body,6);body.addView(shifts);
+        body.addView(shifts);
+        TextView head=label(full[weekday-1]+" · "+half+"-я смена",14,MUTED,true);
+        head.setPadding(dp(4),dp(14),dp(4),dp(6));
+        body.addView(head);
         for(int n=1;n<=6;n++) {
+            final int lessonNo=n;
             String key=Book.slot(weekday,half,n);
+            String chosen=db.getString(key,"");
             LinearLayout row=box(false);
-            grow(row,label(n+"   "+Schedule.range(half,n),15,INK,true));
-            TextView select=button(db.getString(key,"Нет занятия")+" ▾",TILE,BLUE,()->{});
-            select.setOnClickListener(v->new Panel.Builder(this).icon(R.drawable.people).setTitle("Выберите класс")
-                .setItems(classes,(d,i)->{
+            pad(row,4,6);
+            TextView number=label(""+n,15,BLUE,true);
+            number.setGravity(Gravity.CENTER);
+            paint(number,TINT,16);
+            row.addView(number,dp(32),dp(32));
+            gap(row,10);
+            grow(row,label(Schedule.range(half,n),15,INK,true));
+            TextView select=button((chosen.isEmpty()?"Нет занятия":chosen)+"  ▾",chosen.isEmpty()?TILE:TINT,chosen.isEmpty()?MUTED:BLUE,()->{});
+            select.setMinWidth(dp(130));
+            select.setTextSize(15);
+            select.setOnClickListener(v->new Panel.Builder(this).icon(R.drawable.people).setTitle("Урок "+lessonNo+" · "+full[weekday-1])
+                .setSingleChoiceItems(classes,Math.max(0,Arrays.asList(classes).indexOf(db.getString(key,"Нет занятия"))),(d,i)->{
                     if(i==0) db.edit().remove(key).apply(); else db.edit().putString(key,classes[i]).apply();
-                    select.setText(classes[i]+" ▾");
+                    fillTimetable(body,classes,weekday,half);
                 }).show());
-            row.addView(select);gap(body,6);body.addView(row);
+            row.addView(select);
+            body.addView(row);
         }
-        gap(body,8);
-        body.addView(label("Классы берутся из списка учеников. Выбор сохраняется сразу. В режиме «Авто» класс сменится с началом занятия.",14,MUTED,false));
-        ScrollView viewport=new ScrollView(this);viewport.addView(body);dialog.setView(viewport);dialog.show();
+        gap(body,10);
+        TextView hint=label("Классы берутся из списка учеников. Выбор сохраняется сразу. В режиме «Авто» журнал сам откроет нужный класс, когда начнётся урок.",14,MUTED,false);
+        hint.setLineSpacing(dp(2),1);
+        body.addView(hint);
+    }
+    LinearLayout row(int icon,String head,String sub,Runnable action) {
+        LinearLayout r=box(false);
+        r.setMinimumHeight(dp(60));
+        r.setPadding(dp(6),dp(8),dp(6),dp(8));
+        press(r,CARD,14);
+        ImageView badge=art(icon);
+        badge.setColorFilter(BLUE);
+        badge.setScaleType(ImageView.ScaleType.CENTER);
+        paint(badge,TINT,14);
+        r.addView(badge,dp(42),dp(42));
+        gap(r,14);
+        LinearLayout text=box(true);
+        text.addView(label(head,16,INK,true));
+        if(sub!=null&&!sub.isEmpty()) {
+            gap(text,2);
+            TextView s=label(sub,13,MUTED,false);
+            s.setMaxLines(2);
+            text.addView(s);
+        }
+        grow(r,text);
+        if(action!=null) {
+            ImageView go=art(R.drawable.next);
+            go.setColorFilter(MUTED);
+            r.addView(go,dp(20),dp(20));
+            r.setOnClickListener(v->action.run());
+            r.setFocusable(true);
+        }
+        return r;
+    }
+    void divider(LinearLayout parent) {
+        View line=new View(this);
+        line.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(1));
+        lp.setMarginStart(dp(62));
+        parent.addView(line,lp);
     }
     void preferences() {
+        subPage=false;
         settings.removeAllViews();
-        gap(settings,10);
-        settings.addView(button("Расписание классов",BLUE,Color.WHITE,()->timetable(Math.min(6,LocalDate.now().getDayOfWeek().getValue()),shift)));
-        gap(settings,8);
-        settings.addView(button("SMS · шаблоны и SIM",TINT,BLUE,this::smsSettings));
-        Switch theme=new Switch(this);
-        theme.setText("Тёмная тема");theme.setTextColor(INK);theme.setChecked(dark);pad(theme,8,15);
-        theme.setOnCheckedChangeListener((v,on)->{db.edit().putBoolean("dark",on).apply();recreate();});
-        settings.addView(theme);
-        settings.addView(label("Перекличка",18,INK,true));
-        TextView tip=label("Нажмите статус один раз — нет в школе, дважды — нет на уроке. Удерживайте статус для других действий. Нажмите на имя для статистики.",15,MUTED,false);
-        pad(tip,0,10);settings.addView(tip);
+        settings.addView(caption("Работа"));
+        LinearLayout work=card();
+        pad(work,6,6);
+        work.addView(row(R.drawable.calendar,"Расписание классов","Какой класс на каком уроке — журнал откроет его сам",
+            ()->timetable(Math.min(6,LocalDate.now().getDayOfWeek().getValue()),shift)));
+        divider(work);
+        work.addView(row(R.drawable.mail,"SMS · шаблоны и SIM",(turkmen?"Türkmençe":"Русский")+" · "+simLabel(),this::smsSettings));
+        settings.addView(work);
+
+        settings.addView(caption("Оформление"));
+        LinearLayout look=card();
+        pad(look,6,6);
+        String name=teacher();
+        look.addView(row(R.drawable.people,"Имя для приветствия",name.isEmpty()?"Не указано":name,this::askName));
+        divider(look);
+        LinearLayout theme=row(R.drawable.moon,"Тёмная тема",dark?"Включена · бережёт глаза вечером":"Выключена",null);
+        Switch toggle=new Switch(this);
+        toggle.setChecked(dark);
+        toggle.setContentDescription("Тёмная тема");
+        toggle.setOnCheckedChangeListener((v,on)->{db.edit().putBoolean("dark",on).apply();recreate();});
+        theme.addView(toggle);
+        theme.setOnClickListener(v->toggle.toggle());
+        theme.setFocusable(true);
+        look.addView(theme);
+        settings.addView(look);
+
+        settings.addView(caption("Помощь"));
+        LinearLayout help=card();
+        pad(help,6,6);
+        help.addView(row(R.drawable.help,"Как отмечать учеников","Короткая памятка по перекличке и SMS",this::guide));
+        settings.addView(help);
+
+        settings.addView(caption("Приложение"));
         LinearLayout updateBox=box(true);
         updates.panel(updateBox);
         settings.addView(updateBox);
+        gap(settings,10);
+    }
+    void askName() {
+        LinearLayout body=box(true);
+        pad(body,18,6);
+        EditText name=field("Например, Сельби Сапаровна",teacher(),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+        body.addView(name);
+        gap(body,8);
+        body.addView(label("Показывается в приветствии на главном экране. Оставьте пустым, чтобы не показывать.",14,MUTED,false));
+        new Panel.Builder(this).icon(R.drawable.people).setTitle("Как к вам обращаться?").setView(body)
+            .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,i)->{
+                db.edit().putString("teacher",name.getText().toString().trim().replaceAll("\\s+"," ")).apply();
+                greet();
+                preferences();
+            }).show();
+    }
+    void guide() {
+        LinearLayout body=box(true);
+        pad(body,18,4);
+        String[][] steps={
+            {"Здесь","Нажмите на зелёный статус — ученик станет «Нет в школе» на всю смену.",""+GREEN},
+            {"Нет в школе","Нажмите ещё раз — отметка снимется. Если урок не первый, журнал запишет «пришёл с этого урока».",""+RED},
+            {"⋯  Другие отметки","Пропуск одного урока, опоздание, «пришёл с урока…» и карточка ученика.",""+BLUE},
+            {"↶  Отменить","Если ошиблись, нажмите «Отменить» во всплывающей полосе внизу или над списком.",""+BLUE},
+            {"Проверить SMS","Кнопка внизу журнала. Сначала покажет все сообщения — лишние можно снять галочкой.",""+BLUE}};
+        for(String[] s:steps) {
+            LinearLayout c=box(true);
+            paint(c,TILE,16);
+            pad(c,14,12);
+            c.addView(label(s[0],16,Integer.parseInt(s[2]),true));
+            gap(c,4);
+            TextView t=label(s[1],15,INK,false);
+            t.setLineSpacing(dp(2),1);
+            c.addView(t);
+            body.addView(c);
+            gap(body,8);
+        }
+        body.addView(label("Класс открывается сам по расписанию (Настройки → Расписание классов). Время уроков определяется по часам телефона.",14,MUTED,false));
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(body);
+        new Panel.Builder(this).icon(R.drawable.help).setTitle("Как отмечать").setView(viewport)
+            .setNeutralButton("Показать подсказку в журнале",(d,i)->{db.edit().remove("tipSeen").apply();snack("Подсказка снова появится в журнале",null);})
+            .setPositiveButton("Понятно",null).show();
     }
     Book.Summary summary(Pupil p,java.time.YearMonth month) {
         return new Book.Summary(p,month,key->db.getBoolean(key,false));
@@ -916,53 +1286,161 @@ public class Journal extends Activity {
     void profile(Pupil p) {
         java.time.YearMonth m=page==3?monthShown:java.time.YearMonth.from(day);
         Book.Summary s=summary(p,m);
-        String details=m.format(DateTimeFormatter.ofPattern("LLLL yyyy",ru))+"\n"+s.line()+"\n\n"+String.join("\n",s.details);
-        new Panel.Builder(this).icon(R.drawable.chart).setTitle(p.name+" · "+p.group).setMessage(details)
+        LinearLayout body=box(true);
+        pad(body,18,4);
+        String monthName=m.format(DateTimeFormatter.ofPattern("LLLL yyyy",ru));
+        body.addView(label(monthName.substring(0,1).toUpperCase(ru)+monthName.substring(1),14,MUTED,true));
+        gap(body,8);
+        body.addView(tiles(new int[]{s.days,s.full,s.lessons,s.late}));
+        gap(body,12);
+        if(s.details.isEmpty()) body.addView(label("Пропусков и опозданий за этот месяц нет.",15,MUTED,false));
+        for(String line:s.details) {
+            TextView t=label(line,15,INK,false);
+            paint(t,TILE,12);
+            pad(t,12,9);
+            body.addView(t);
+            gap(body,6);
+        }
+        gap(body,6);
+        String phones=String.join("   ",p.numbers());
+        body.addView(label("Телефон родителя: "+phones,14,MUTED,false));
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(body);
+        new Panel.Builder(this).icon(R.drawable.chart).setTitle(p.name+" · "+p.group).setView(viewport)
             .setPositiveButton("Закрыть",null).setNeutralButton("Изменить",(d,i)->form(p)).show();
+    }
+    LinearLayout tiles(int[] values) {
+        String[] names={"Дней\nс пропусками","Целых\nдней","Отдельных\nуроков","Опозданий"};
+        int[] fg={BLUE,RED,AMBER,MUTED};
+        int[] bg={TINT,ROSE,HONEY,TILE};
+        LinearLayout row=box(false);
+        row.setGravity(Gravity.TOP);
+        for(int i=0;i<4;i++) {
+            LinearLayout t=box(true);
+            t.setGravity(Gravity.CENTER_HORIZONTAL);
+            paint(t,bg[i],16);
+            pad(t,4,10);
+            TextView n=label(""+values[i],22,fg[i],true);
+            n.setTypeface(Typeface.DEFAULT_BOLD);
+            t.addView(n,-2,-2);
+            TextView c=label(names[i],11,dark?INK:0xff4b5160,false);
+            c.setGravity(Gravity.CENTER);
+            t.addView(c,-2,-2);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-1,1);
+            if(i>0) lp.setMarginStart(dp(6));
+            row.addView(t,lp);
+        }
+        return row;
     }
     String reportGroup="";
     void analytics() {
         settings.removeAllViews();
-        gap(settings,8);
+        gap(settings,4);
         LinearLayout line=box(false);
-        line.addView(button("‹",TINT,BLUE,()->{monthShown=monthShown.minusMonths(1);analytics();}));
-        TextView title=label(monthShown.format(DateTimeFormatter.ofPattern("LLLL yyyy",ru)),17,INK,true);
+        paint(line,CARD,18);
+        if(!dark) line.setElevation(dp(1));
+        pad(line,6,6);
+        line.addView(button("‹",TILE,BLUE,()->{monthShown=monthShown.minusMonths(1);analytics();}));
+        String name=monthShown.format(DateTimeFormatter.ofPattern("LLLL yyyy",ru));
+        TextView title=title(name.substring(0,1).toUpperCase(ru)+name.substring(1),18);
         title.setGravity(Gravity.CENTER);grow(line,title);
-        TextView next=button("›",TINT,BLUE,()->{monthShown=monthShown.plusMonths(1);analytics();});
+        TextView next=button("›",TILE,BLUE,()->{monthShown=monthShown.plusMonths(1);analytics();});
         next.setEnabled(monthShown.isBefore(java.time.YearMonth.now()));next.setAlpha(next.isEnabled()?1f:.3f);line.addView(next);
-        settings.addView(line);gap(settings,8);
+        settings.addView(line);
+        gap(settings,10);
         List<String> groups=new ArrayList<>();groups.add("Все классы");
         for(Pupil p:pupils)if(!groups.contains(p.group))groups.add(p.group);
         if(!groups.contains(reportGroup))reportGroup="";
-        settings.addView(button((reportGroup.isEmpty()?"Все классы":reportGroup)+"  ▾",TILE,BLUE,()->
-            new Panel.Builder(this).icon(R.drawable.people).setTitle("Класс для отчёта").setItems(groups.toArray(new String[0]),(d,i)->{
-                reportGroup=i==0?"":groups.get(i);analytics();
-            }).show()));
-        gap(settings,8);
+        HorizontalScrollView strip=new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout chips=box(false);
+        for(int i=0;i<groups.size();i++) {
+            String g=groups.get(i);
+            boolean on=i==0?reportGroup.isEmpty():g.equals(reportGroup);
+            TextView chip=button(g,on?INK:CARD,on?(dark?PAPER:WHITE):INK,()->{reportGroup=g.equals("Все классы")?"":g;analytics();});
+            if(on&&dark){press(chip,BLUE,16);chip.setTextColor(WHITE);}
+            if(!on&&!dark) chip.setElevation(dp(1));
+            chip.setMinHeight(dp(42));
+            chip.setTextSize(15);
+            chip.setSelected(on);
+            chips.addView(chip);
+            gap(chips,8);
+        }
+        chips.setPadding(dp(2),dp(2),dp(2),dp(6));
+        strip.addView(chips);
+        settings.addView(strip);
+        gap(settings,6);
         ArrayList<Book.Summary> data=new ArrayList<>();
         for(Pupil p:pupils) if(reportGroup.isEmpty()||reportGroup.equals(p.group)) data.add(summary(p,monthShown));
         data.sort(Comparator.comparingInt((Book.Summary s)->s.days).thenComparingInt(s->s.lessons).reversed());
         StringBuilder csv=new StringBuilder("\ufeffМесяц;Класс;Ученик;Даты с пропусками;Полные дни;Отдельные уроки;Опоздания\r\n");
-        TextView help=label("Сначала ученики с наибольшим числом дней с пропусками. Полный день и отдельные уроки считаются раздельно.",14,MUTED,false);
-        settings.addView(help);gap(settings,8);
-        if(!data.isEmpty()) settings.addView(button("Сохранить отчёт CSV",TINT,BLUE,()->{
+        int[] totals=new int[4];
+        for(Book.Summary s:data){totals[0]+=s.days;totals[1]+=s.full;totals[2]+=s.lessons;totals[3]+=s.late;}
+        if(data.isEmpty()) {
+            LinearLayout c=card();
+            c.setGravity(Gravity.CENTER_HORIZONTAL);
+            c.addView(art(R.drawable.books),-1,dp(110));
+            TextView t=title("Добавьте учеников в журнал",18);
+            t.setGravity(Gravity.CENTER);
+            c.addView(t);
+            settings.addView(c);
+            return;
+        }
+        settings.addView(tiles(totals));
+        gap(settings,10);
+        TextView export=button("Сохранить отчёт CSV",CARD,BLUE,()->{
             report=csv.toString();
             try {startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("text/csv").putExtra(Intent.EXTRA_TITLE,"Attendance-"+monthShown+".csv"),82);}
             catch(RuntimeException e){toast("Нет приложения для сохранения файла");}
-        }));
-        else settings.addView(label("Добавьте учеников в журнал",16,INK,true));
+        });
+        iconLeft(export,R.drawable.chart,BLUE);
+        if(!dark) export.setElevation(dp(1));
+        settings.addView(export);
+        settings.addView(caption("Чаще всех пропускают"));
+        LinearLayout box=card();
+        pad(box,6,4);
+        int max=Math.max(1,data.get(0).days);
+        boolean first=true;
         for(Book.Summary s:data) {
             Pupil p=s.pupil;
             csv.append(monthShown+";"+p.group+";"+Book.csv(p.name)+";"+s.days+";"+s.full+";"+s.lessons+";"+s.late+"\r\n");
-            LinearLayout row=box(true);pad(row,12,12);paint(row,TILE,16);
-            row.addView(label(p.name+" · "+p.group,17,INK,true));
-            gap(row,4);row.addView(label(s.line(),14,MUTED,false));
-            ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-            bar.setMax(Math.max(1,data.get(0).days));bar.setProgress(s.days);
-            row.addView(bar,-1,dp(9));
-            row.setOnClickListener(v->profile(p));gap(settings,8);settings.addView(row);
+            if(!first) divider(box);
+            first=false;
+            LinearLayout row=box(false);
+            pad(row,10,10);
+            press(row,CARD,14);
+            row.addView(avatar(p,40));
+            gap(row,12);
+            LinearLayout text=box(true);
+            LinearLayout top=box(false);
+            TextView who=label(p.name,16,INK,true);
+            who.setSingleLine();
+            who.setEllipsize(TextUtils.TruncateAt.END);
+            grow(top,who);
+            TextView badge=label(p.group,12,MUTED,true);
+            paint(badge,TILE,8);
+            pad(badge,7,2);
+            top.addView(badge);
+            text.addView(top);
+            gap(text,3);
+            text.addView(label(s.line(),13,MUTED,false));
+            gap(text,6);
+            LinearLayout bar=box(false);
+            paint(bar,TILE,4);
+            View fill=new View(this);
+            paint(fill,s.days==0?TILE:s.full>0?RED:AMBER,4);
+            bar.addView(fill,new LinearLayout.LayoutParams(0,dp(6),Math.max(s.days,0)));
+            bar.addView(new Space(this),new LinearLayout.LayoutParams(0,dp(6),max-s.days));
+            text.addView(bar,-1,dp(6));
+            grow(row,text);
+            row.setOnClickListener(v->profile(p));
+            box.addView(row);
         }
+        settings.addView(box);
+        TextView help=label("Сначала ученики с наибольшим числом дней с пропусками. Целый день и отдельные уроки считаются раздельно. Нажмите на ученика для подробностей.",13,MUTED,false);
+        help.setPadding(dp(4),dp(10),dp(4),dp(4));
+        settings.addView(help);
     }
     void saveReport(Uri uri) {
         if(uri==null||report==null){toast("Повторите сохранение");return;}
@@ -971,6 +1449,8 @@ public class Journal extends Activity {
         } catch(Exception e) {toast("Не удалось записать файл");}
         report=null;
     }
+
+    // ---------- Отметки ----------
     final Map<String,Boolean> before=new LinkedHashMap<>();
     TextView undo;
     LinearLayout shortcuts;
@@ -979,21 +1459,23 @@ public class Journal extends Activity {
         if(value) edit.putBoolean(key,true); else edit.remove(key);
     }
     void undoChange() {
+        if(before.isEmpty()) return;
         SharedPreferences.Editor edit=db.edit();
         before.forEach((key,value)->{if(value)edit.putBoolean(key,true);else edit.remove(key);});
         before.clear();
         edit.apply();
         render();
-        toast("Отметки восстановлены");
+        snack("Отметки восстановлены",null);
     }
     boolean late(Pupil p) {return db.getBoolean("late/"+p.event(day,shift,lesson),false);}
+    // mode: 0 — здесь, 1 — нет в школе, 2 — нет на уроке, 3 — опоздал, 4 — пришёл с урока from, 5 — снять все отметки смены
     void changeMark(SharedPreferences.Editor edit,Pupil p,int mode,int from) {
         String full="away/"+p.event(day,shift,0);
         boolean whole=db.getBoolean(full,false);
         change(edit,full,mode==1);
         for(int n=1;n<=6;n++) {
             String id=p.event(day,shift,n);
-            if(mode==1 || mode==4) {
+            if(mode==1 || mode==4 || mode==5) {
                 change(edit,"away/"+id, mode==4 && n<from);
                 change(edit,"late/"+id,mode==4 && n==from);
             } else if(n==lesson) {
@@ -1002,33 +1484,51 @@ public class Journal extends Activity {
             } else if(whole) change(edit,"away/"+id,true);
         }
     }
-    void mark(Pupil p,int mode,int from) {
-        if(syncLesson()||!Daily.schoolDay(day)) {render();toast("Проверьте выбранный урок");return;}
+    boolean mark(Pupil p,int mode,int from) {
+        if(syncLesson()||!Daily.schoolDay(day)) {render();toast("Проверьте выбранный урок");return false;}
         before.clear();
         SharedPreferences.Editor edit=db.edit();
         changeMark(edit,p,mode,from);
         edit.apply();
         list.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
         render();
+        String[] done={"здесь","нет в школе","нет на уроке "+lesson,"опоздал на урок "+lesson,"пришёл с "+from+"-го урока","отметки сняты"};
+        snack(shortName(p)+" — "+done[mode],this::undoChange);
+        return true;
+    }
+    String shortName(Pupil p) {
+        String[] parts=p.name.split(" ");
+        return parts.length>1?parts[0]+" "+parts[1].substring(0,parts[1].offsetByCodePoints(0,1))+".":p.name;
+    }
+    /** Одно нажатие на статус: «Здесь» ⇄ «Нет в школе». */
+    void quick(Pupil p) {
+        if(reason(p)==0) {
+            if(lesson>1) mark(p,4,lesson);
+            else mark(p,5,0);
+        } else if(absent(p)||late(p)) mark(p,0,0);
+        else mark(p,1,0);
     }
     void allPresent() {
         if(!Daily.schoolDay(day)||syncLesson()){render();return;}
         String scope=day+"/"+shift+"/"+lesson+"/"+group;
         new Panel.Builder(this).icon(R.drawable.tick).setTitle("Все присутствуют?")
           .setMessage(group+" · урок "+lesson+". Снять пропуски на этом уроке у всего класса? Отметки об опоздании сохранятся.")
-          .setPositiveButton("Да",(d,i)->{
+          .setPositiveButton("Да, все на месте",(d,i)->{
               if(syncLesson()||!scope.equals(day+"/"+shift+"/"+lesson+"/"+group)){render();return;}
               before.clear();
               SharedPreferences.Editor edit=db.edit();
               for(Pupil p:pupils) if(p.group.equals(group)&&absent(p)) changeMark(edit,p,0,0);
-              edit.apply(); render();toast("Все присутствуют");
+              edit.apply(); render();
+              snack("Все присутствуют",before.isEmpty()?null:this::undoChange);
           }).setNegativeButton("Отмена",null).show();
     }
     void markAttendance(Pupil p) {
-        String[] choices={"Здесь","Нет в школе • вся смена","Нет на уроке № "+lesson,"Опоздал на этот урок","Пришёл с урока…","Карточка ученика"};
+        String[] choices={"Здесь","Нет в школе • вся смена","Нет на уроке № "+lesson,"Опоздал на этот урок","Пришёл с урока…","Снять все отметки за смену","Карточка ученика"};
+        int current=reason(p)==0?1:absent(p)?2:late(p)?3:0;
         sheet=new Panel.Builder(this).icon(R.drawable.attendance).setTitle(p.name+" · "+group)
-            .setItems(choices,(d,i)->{
-                if(i==5){profile(p);return;}
+            .setSingleChoiceItems(choices,current,(d,i)->{
+                if(i==6){profile(p);return;}
+                if(i==5){mark(p,5,0);return;}
                 if(i==4) {
                     String[] starts=new String[6];
                     for(int n=1;n<=6;n++) starts[n-1]="С "+n+"-го урока";
@@ -1037,38 +1537,68 @@ public class Journal extends Activity {
                 } else mark(p,i,0);
             }).setNegativeButton("Отмена",null).show();
     }
-    void gestures(View target,Pupil p) {
-        final String scope=day+"/"+shift+"/"+lesson+"/"+group+"/"+page;
-        target.setOnLongClickListener(v->{markAttendance(p);return true;});
-        target.setOnClickListener(new View.OnClickListener(){
-            Runnable single;
-            public void onClick(View v) {
-                if(single!=null) {
-                    list.removeCallbacks(single); single=null;
-                    mark(p,2,0);
-                    return;
-                }
-                single=()->{
-                    single=null;
-                    if(scope.equals(day+"/"+shift+"/"+lesson+"/"+group+"/"+page)&&pupils.contains(p)
-                        &&!isFinishing()&&!isDestroyed()&&hasWindowFocus()) mark(p,1,0);
-                };
-                list.postDelayed(single,ViewConfiguration.getDoubleTapTimeout());
-            }
-        });
+
+    // ---------- Всплывающая полоса с «Отменить» ----------
+    LinearLayout snackBar;
+    TextView snackText, snackAction;
+    final Runnable hide=this::hideSnack;
+    void snack(String text,Runnable action) {
+        if(stage==null) {toast(text);return;}
+        if(snackBar==null) {
+            snackBar=box(false);
+            paint(snackBar,dark?0xffe8ecf4:0xff1e2430,16);
+            snackBar.setElevation(dp(8));
+            snackBar.setPadding(dp(16),dp(4),dp(6),dp(4));
+            snackBar.setMinimumHeight(dp(52));
+            snackText=label("",15,dark?0xff141821:WHITE,false);
+            snackText.setMaxLines(2);
+            grow(snackBar,snackText);
+            snackAction=label("Отменить",15,dark?0xff2457c5:0xff8fb8ff,true);
+            snackAction.setGravity(Gravity.CENTER);
+            snackAction.setMinHeight(dp(44));
+            snackAction.setPadding(dp(14),0,dp(14),0);
+            snackBar.addView(snackAction);
+            FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+            lp.setMargins(dp(12),0,dp(12),0);
+            stage.addView(snackBar,lp);
+        }
+        snackText.setText(text);
+        snackAction.setVisibility(action==null?View.GONE:View.VISIBLE);
+        snackAction.setOnClickListener(v->{hideSnack();if(action!=null)action.run();});
+        FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)snackBar.getLayoutParams();
+        int lift=nav.getHeight()+(send.getVisibility()==View.VISIBLE?send.getHeight()+dp(12):0)+dp(10);
+        lp.bottomMargin=lift;
+        snackBar.setLayoutParams(lp);
+        snackBar.removeCallbacks(hide);
+        if(snackBar.getVisibility()!=View.VISIBLE||snackBar.getAlpha()<1) {
+            snackBar.setVisibility(View.VISIBLE);
+            snackBar.setAlpha(0f);
+            snackBar.setTranslationY(dp(16));
+            snackBar.animate().alpha(1).translationY(0).setDuration(180).start();
+        }
+        snackBar.announceForAccessibility(text);
+        snackBar.postDelayed(hide,action==null?2500:5000);
     }
+    void hideSnack() {
+        if(snackBar==null||snackBar.getVisibility()!=View.VISIBLE) return;
+        snackBar.removeCallbacks(hide);
+        snackBar.animate().alpha(0).translationY(dp(16)).setDuration(160)
+            .withEndAction(()->snackBar.setVisibility(View.GONE)).start();
+    }
+
+    // ---------- Телефоны и SMS ----------
     void phoneLine(LinearLayout body,EditText field) {
         LinearLayout row=box(false);
         grow(row,field);
-        gap(row,6);
+        gap(row,8);
         TextView pick=button("Контакты",TINT,BLUE,()->{
             contactField=field;
             Intent intent=new Intent(Intent.ACTION_PICK,android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
             try{startActivityForResult(intent,81);}
             catch(RuntimeException e){toast("Контакты недоступны. Введите номер вручную.");}
         });
-        pad(pick,6,6);
-        pick.setTextSize(13);
+        pad(pick,10,6);
+        pick.setTextSize(14);
         row.addView(pick);body.addView(row);
     }
     EditText contactField;
@@ -1101,10 +1631,10 @@ public class Journal extends Activity {
         for(String number:p.numbers()) {
             String key=Book.dest(p,number,day,shift,reason(p));
             String s=switch(recipientState(p,number)) {
-                case "sent" -> "Отправлено";
-                case "failed" -> db.getString("error/"+key,"Ошибка SMS");
-                case "partial" -> "Часть SMS не ушла";
-                case "pending" -> "Ожидаем ответ";
+                case "sent" -> "✓ SMS отправлено";
+                case "failed" -> "⚠ "+db.getString("error/"+key,"Ошибка SMS");
+                case "partial" -> "⚠ Часть SMS не ушла";
+                case "pending" -> "… Ожидаем ответ";
                 default -> "";
             };
             if(!s.isEmpty())info.add((p.second.isEmpty()?"":"…"+number.substring(Math.max(0,number.length()-4))+" ")+s);
@@ -1123,36 +1653,55 @@ public class Journal extends Activity {
     }
     void review() {review(false,false);}
     void review(boolean retry,boolean all) {
+        if(!day.equals(LocalDate.now())&&page==0) {day=LocalDate.now();automatic=true;syncLesson();reset();return;}
         if(syncLesson()) {render();toast("Урок сменился. Проверьте список.");return;}
         List<Book.Packet> batch=packets(retry,all);
         if(batch.isEmpty()){toast(retry?"Нет неудачных отправок":"Нет новых сообщений");return;}
         LinearLayout body=box(true);
         pad(body,18,8);
-        simChoice=button(simLabel()+"  ▾",TINT,BLUE,this::chooseSim);
+        simChoice=button(simLabel()+"  ▾",TILE,BLUE,this::chooseSim);
+        iconLeft(simChoice,R.drawable.mail,BLUE);
         body.addView(simChoice);
         gap(body,10);
-        body.addView(label((all?"Все классы":"Класс "+group)+" · "+shift+"-я смена · урок "+lesson+
-            ". Поиск не ограничивает список. На один номер отправляется одно общее сообщение.",15,MUTED,false));
-        if(!retry&&packets(true,all).size()>0)
+        TextView about=label((all?"Все классы":"Класс "+group)+" · "+shift+"-я смена · урок "+lesson+
+            ". На один номер уходит одно общее сообщение.",14,MUTED,false);
+        about.setLineSpacing(dp(2),1);
+        body.addView(about);
+        if(!retry&&packets(true,all).size()>0) {
+            gap(body,8);
             body.addView(button("Только неудачные",ROSE,RED,()->{preview.dismiss();review(true,all);}));
+        }
         if(!retry && (all||packets(false,true).stream().mapToInt(b->b.lines.size()).sum()>
-            batch.stream().mapToInt(b->b.lines.size()).sum()))
+            batch.stream().mapToInt(b->b.lines.size()).sum())) {
+            gap(body,8);
             body.addView(button(all?"Только "+group:"Включить другие классы",TINT,BLUE,()->{preview.dismiss();review(false,!all);}));
+        }
         ArrayList<CheckBox> chosen=new ArrayList<>();
         for(Book.Packet item:batch) {
-            gap(body,10);
+            gap(body,12);
+            LinearLayout message=box(true);
+            paint(message,TILE,18);
+            pad(message,12,8);
             CheckBox check=new CheckBox(this);
             check.setText(item.phone+(item.failed?" · повтор":""));
+            check.setTextSize(15);
+            check.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
             check.setTextColor(item.failed?RED:INK);
-            check.setButtonTintList(android.content.res.ColorStateList.valueOf(BLUE));
+            check.setButtonTintList(ColorStateList.valueOf(BLUE));
             check.setMinHeight(dp(44));
             check.setChecked(true);
-            chosen.add(check); body.addView(check);
-            TextView bubble=label(item.text(),16,INK,false);
-            paint(bubble,TINT,18);pad(bubble,14,12);body.addView(bubble);
+            chosen.add(check); message.addView(check);
+            TextView bubble=label(item.text(),15,INK,false);
+            bubble.setLineSpacing(dp(2),1);
+            paint(bubble,CARD,14);pad(bubble,12,10);message.addView(bubble);
+            gap(message,4);
+            body.addView(message);
         }
-        gap(body,10);
-        body.addView(label("Проверьте номера и имена. Оператор может брать плату за каждую часть SMS.",14,RED,true));
+        gap(body,12);
+        TextView warn=label("Проверьте номера и имена. Оператор может брать плату за каждую часть SMS.",14,RED,true);
+        paint(warn,ROSE,14);
+        pad(warn,12,10);
+        body.addView(warn);
         ScrollView viewport=new ScrollView(this);viewport.addView(body);
         preview=new Panel.Builder(this).icon(R.drawable.mail).setTitle(retry?"Повтор после ошибки":"Сообщения родителям")
             .setView(viewport).setNegativeButton("Отмена",null).setPositiveButton("Отправить",null).show();
@@ -1177,8 +1726,10 @@ public class Journal extends Activity {
             }
             confirm.setEnabled(false);preview.dismiss();
             SmsManager manager=SmsManager.getSmsManagerForSubscriptionId(sim);
-            for(int i=0;i<batch.size();i++) if(chosen.get(i).isChecked()) dispatch(manager,batch.get(i));
+            int sent=0;
+            for(int i=0;i<batch.size();i++) if(chosen.get(i).isChecked()) {dispatch(manager,batch.get(i));sent++;}
             render();
+            snack("Отправляем SMS: "+sent+". Статус появится у учеников.",null);
         });
     }
     void dispatch(SmsManager manager,Book.Packet item) {
@@ -1209,94 +1760,126 @@ public class Journal extends Activity {
         }
     }
     boolean absent(Pupil p) { return reason(p)>=0; }
+
+    // ---------- Отрисовка списка ----------
     void render() {
         list.removeAllViews();
 
         int total=0, away=0;
         LocalDate today=LocalDate.now();
         boolean overview=daily();
-        historyMode.setText(overview?"Все классы · открыть по урокам  ›":"‹  Все отсутствующие за день");
+        historyMode.setText(overview?"Все классы  ·  открыть по урокам  ›":"‹  Все отсутствующие за день");
         tabStrip.setVisibility(page>=3||overview||pupils.isEmpty()?View.GONE:View.VISIBLE);
-        stats.setVisibility(page==0||(page==2&&!overview)?View.VISIBLE:View.GONE);
-        filters.setVisibility(stats.getVisibility());
+        lessonCard.setVisibility(page==0||(page==2&&!overview)?View.VISIBLE:View.GONE);
         absentFilter.setVisibility(page==1||overview?View.GONE:View.VISIBLE);
         if(page==2) {
-            date.setText(day.format(DateTimeFormatter.ofPattern("d MMM yyyy",ru)));
+            date.setText(day.format(DateTimeFormatter.ofPattern("d MMM",ru)));
             drawWeek(today);
         }
         shortcuts.setVisibility(page==0&&!pupils.isEmpty()&&Daily.schoolDay(day)?View.VISIBLE:View.GONE);
         undo.setEnabled(!before.isEmpty());undo.setAlpha(before.isEmpty()?.45f:1f);
+        tip.setVisibility(page==0&&!pupils.isEmpty()&&Daily.schoolDay(day)&&!db.getBoolean("tipSeen",false)?View.VISIBLE:View.GONE);
         if(overview) {renderDay();return;}
         if(page>=3)return;
         updateSchedule();
-        paint(absentFilter,onlyAbsent?ROSE:TILE,15);
-        absentFilter.setText(onlyAbsent?"✓ Нет":"Нет");
-        absentFilter.setTextColor(onlyAbsent?RED:INK);
+        boolean schoolDay=Daily.schoolDay(day);
+        LinearLayout group=null;
+        int shown=0;
         for(Pupil p:pupils) {
-            if(!p.group.equals(group)) continue;
+            if(!p.group.equals(this.group)) continue;
             total++;
             boolean missing=absent(p);
             if(missing) away++;
             String status=state(p);
 
             if((onlyAbsent&&!missing)||!p.name.toLowerCase(ru).contains(query)) continue;
+            if(group==null) {
+                group=card();
+                pad(group,6,4);
+                list.addView(group);
+            } else divider(group);
+            shown++;
             LinearLayout row=box(false);
-            paint(row,TILE,15);
-            pad(row,10,9);
-            TextView badge=button(p.name.substring(0,p.name.offsetByCodePoints(0,1)).toUpperCase(ru),
-                total%2==0&&!dark?0xffefeaff:TINT,INK,()->form(p));
-            paint(badge,total%2==0&&!dark?0xffefeaff:TINT,24);
-            badge.setTextSize(19);
+            row.setPadding(dp(8),dp(8),dp(4),dp(8));
+            row.setMinimumHeight(dp(64));
+            TextView badge=avatar(p,40);
+            badge.setOnClickListener(v->form(p));
             badge.setContentDescription("Изменить данные: "+p.name);
             row.addView(badge);
             gap(row,10);
             LinearLayout middle=box(true);
-            middle.addView(label(p.name,17,INK,true));
+            TextView who=label(p.name,16,INK,true);
+            who.setMaxLines(2);
+            who.setEllipsize(TextUtils.TruncateAt.END);
+            middle.addView(who);
             String info=missing?statusText(p):"";
-            if(info.isEmpty()) info="Статистика  ›";
-            if(page==1) info=String.join("\n",p.numbers());
-            middle.addView(label(info,13,page==1?MUTED:status.equals("failed")||status.equals("partial")?RED:MUTED,false));
+            boolean problem=status.equals("failed")||status.equals("partial");
+            if(page==1) info=String.join("  ·  ",p.numbers());
+            else if(info.isEmpty()) info=missing?"SMS ещё не отправлено":late(p)?"Опоздал на урок "+lesson:"Статистика  ›";
+            gap(middle,2);
+            middle.addView(label(info,13,problem?RED:status.equals("sent")&&page!=1?GREEN:MUTED,problem));
             middle.setOnClickListener(v->profile(p));
+            middle.setMinimumHeight(dp(44));
+            middle.setGravity(Gravity.CENTER_VERTICAL);
             grow(row,middle);
-            gap(row,6);
-            boolean school=reason(p)==0;
-            String title=late(p)?"Опоздал":!missing?"Здесь":school?"Нет в школе":"Нет на уроке";
-            TextView mark=button(title,!missing?MINT:school?ROSE:0xffffedc5,
-                !missing?GREEN:school?RED:0xff80500d,()->markAttendance(p));
-            if(late(p)){paint(mark,TINT,14);mark.setTextColor(BLUE);}
-            if(page==0) gestures(mark,p);
-            mark.setEnabled(Daily.schoolDay(day));
-            if(!Daily.schoolDay(day)) mark.setText("Выходной");
-            mark.setTextSize(14);
-            pad(mark,9,6);
-            mark.setContentDescription(p.name+", "+title+". Изменить отметку");
-            row.addView(page==1?button("Править",TINT,BLUE,()->form(p)):mark);
-            list.addView(row);
-            gap(list,8);
-        }
-        totalCount.setText(Integer.toString(total));
-        ring.update(total-away,total);
-        here.setText(Integer.toString(total-away));
-        awayCount.setText(Integer.toString(away));
-        if(list.getChildCount()==0) {
-            ImageView books=art(R.drawable.books);
-            list.addView(books,-1,dp(112));
-            TextView empty=label(pupils.isEmpty()?"Добавьте первого ученика":query.isEmpty()&&onlyAbsent?"Все на месте":"Никого не нашли",20,INK,true);
-            empty.setGravity(Gravity.CENTER);
-            list.addView(empty);
-            if(pupils.isEmpty()) {
-                TextView tip=label("У каждого класса будет своя вкладка. Нажмите «Здесь», чтобы выбрать вид отсутствия.",16,MUTED,false);
-                tip.setGravity(Gravity.CENTER);
-                pad(tip,14,14);
-                list.addView(tip);
+            gap(row,8);
+            if(page==1) {
+                TextView edit=button("Править",TINT,BLUE,()->form(p));
+                edit.setTextSize(14);
+                pad(edit,12,4);
+                edit.setMinHeight(dp(40));
+                row.addView(edit);
+                gap(row,4);
+                press(row,CARD,14);
+                row.setOnClickListener(v->form(p));
+            } else {
+                boolean school=reason(p)==0, isLate=late(p);
+                String title=!schoolDay?"Выходной":isLate&&!missing?"Опоздал":!missing?"Здесь":school?"Нет в школе":"Нет на уроке";
+                int bg=!missing?(isLate?TINT:MINT):school?ROSE:HONEY;
+                int fg=!missing?(isLate?BLUE:GREEN):school?RED:AMBER;
+                TextView mark=button(title,bg,fg,()->quick(p));
+                mark.setTextSize(14);
+                mark.setMinWidth(dp(88));
+                mark.setMinHeight(dp(44));
+                mark.setSingleLine();
+                pad(mark,10,4);
+                mark.setEnabled(schoolDay);
+                mark.setContentDescription(p.name+": "+title+". Нажмите, чтобы "+(missing||isLate?"отметить «Здесь»":"отметить «Нет в школе»")+". Удерживайте для других отметок");
+                mark.setOnLongClickListener(v->{markAttendance(p);return true;});
+                row.addView(mark);
+                ImageView more=iconButton(R.drawable.more,"Другие отметки: "+p.name,Color.TRANSPARENT,MUTED,()->markAttendance(p));
+                more.setEnabled(schoolDay);
+                more.setAlpha(schoolDay?1f:.35f);
+                row.addView(more,dp(36),dp(48));
+                if(missing) {
+                    GradientDrawable stripe=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{school?(dark?0x30ff9e9e:0x14c2362c):(dark?0x30ffcf7a:0x14c98a00),Color.TRANSPARENT});
+                    stripe.setCornerRadius(dp(14));
+                    row.setBackground(stripe);
+                }
             }
+            group.addView(row);
         }
-        if(!Daily.schoolDay(day)) {send.setText("Сегодня выходной");send.setEnabled(false);send.setAlpha(.55f);return;}
+        String noun=total%10==1&&total%100!=11?"ученик":total%10>=2&&total%10<=4&&(total%100<12||total%100>14)?"ученика":"учеников";
+        classLine.setText(this.group.isEmpty()?"Нет классов":this.group+" класс");
+        counts.setText(total==0?"Добавьте учеников, чтобы начать":away==0?"Все "+total+" на месте":(total-away)+" из "+total+" на месте  ·  нет "+away);
+        ring.update(total-away,total);
+        paint(absentFilter,onlyAbsent?ROSE:CARD,16);
+        if(!onlyAbsent&&!dark) absentFilter.setElevation(dp(1)); else absentFilter.setElevation(0);
+        absentFilter.setText(onlyAbsent?"✓ Нет · "+away:"Нет · "+away);
+        absentFilter.setContentDescription(onlyAbsent?"Показать всех":"Показать только отсутствующих");
+        absentFilter.setTextColor(onlyAbsent?RED:INK);
+        if(shown==0) {
+            if(pupils.isEmpty()) empty(R.drawable.books,"Добавьте первого ученика",
+                "Нажмите «＋ Ученик» вверху. У каждого класса появится своя вкладка, а отмечать можно одним нажатием.");
+            else empty(R.drawable.books,query.isEmpty()&&onlyAbsent?"Все на месте":"Никого не нашли",
+                query.isEmpty()&&onlyAbsent?"В этом классе сегодня нет отсутствующих.":total+" "+noun+" в классе. Проверьте написание имени.");
+        }
+        if(!schoolDay) {send.setText("Сегодня выходной");send.setEnabled(false);send.setAlpha(.55f);return;}
         int recipients=packets(false,false).size();
         boolean active=recipients>0;
-        send.setText(!day.equals(today)?"Архив • выбрать сегодня":active?"Проверить SMS  ·  "+recipients:away==0?"Отметьте отсутствующих":"Новых SMS нет");
+        send.setText(!day.equals(today)?"Вернуться к сегодняшнему дню":active?"Проверить SMS  ·  "+recipients:away==0?"Отметьте отсутствующих":"Новых SMS нет");
         send.setEnabled(active||!day.equals(today));
-        send.setAlpha(send.isEnabled()?1f:0.55f);
+        send.setAlpha(send.isEnabled()?1f:0.5f);
     }
 
     void save() {
@@ -1324,22 +1907,30 @@ public class Journal extends Activity {
         EditText second=field("+993 …",old==null?"":old.second,InputType.TYPE_CLASS_PHONE);
         EditText grade=field("1–12",initial.substring(0,split),InputType.TYPE_CLASS_NUMBER);
         EditText letter=field("Б",initial.substring(split),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        grade.setGravity(Gravity.CENTER);
+        letter.setGravity(Gravity.CENTER);
 
         body.addView(label("Ученик",14,MUTED,true));
         gap(body,6);body.addView(name);
-        gap(body,12);
-        body.addView(label("Класс и буква",14,MUTED,true));
+        gap(body,14);
+        LinearLayout labels=box(false);
+        grow(labels,label("Класс",14,MUTED,true));
+        gap(labels,10);
+        grow(labels,label("Буква",14,MUTED,true));
+        body.addView(labels);
         LinearLayout pair=box(false);
         grow(pair,grade);
         gap(pair,10);
         grow(pair,letter);
         gap(body,6);body.addView(pair);
-        gap(body,12);
+        gap(body,14);
         body.addView(label("Телефон родителя",14,MUTED,true));
         gap(body,6);phoneLine(body,phone);
-        gap(body,10);
+        gap(body,12);
         body.addView(label("Второй родитель · по желанию",14,MUTED,true));
         gap(body,6);phoneLine(body,second);
+        gap(body,10);
+        if(old==null) body.addView(label("«Ещё» сохранит ученика и оставит класс для следующего.",13,MUTED,false));
         ScrollView content=new ScrollView(this);
         content.addView(body);
         Panel dialog=new Panel.Builder(this).icon(R.drawable.people).setTitle(old==null?"Новый ученик":"Карточка ученика")
@@ -1374,7 +1965,7 @@ public class Journal extends Activity {
             if(v==dialog.getButton(-3)) {
                 name.setText("");phone.setText("+993");phone.setSelection(4);second.setText("");name.requestFocus();
                 toast("Сохранено • "+p.group);
-            } else dialog.dismiss();
+            } else {dialog.dismiss();snack((old==null?"Добавлен: ":"Сохранено: ")+p.name+" · "+p.group,null);}
             };
             if(overlaps.isEmpty()) commit.run();
             else new Panel.Builder(this).icon(R.drawable.people).setTitle("Общий номер родителя?")
@@ -1384,7 +1975,7 @@ public class Journal extends Activity {
         dialog.getButton(-1).setOnClickListener(submit);
         if(old==null) dialog.getButton(-3).setOnClickListener(submit);
         else dialog.getButton(-3).setOnClickListener(v->new Panel.Builder(this)
-            .setTitle("Удалить из журнала?").setMessage(old.name+" • "+old.group+"\nТакже удалятся отметки за все даты.")
+            .setTitle("Удалить из журнала?").setMessage(old.name+" • "+old.group+"\nТакже удалятся отметки за все даты. Это нельзя отменить.")
             .setNegativeButton("Отмена",null).setPositiveButton("Удалить",(d,i)->{
                 before.clear();pupils.remove(old);
                 SharedPreferences.Editor edit=db.edit();
@@ -1400,7 +1991,7 @@ public class Journal extends Activity {
             if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED) showCards();
             else {
                 db.edit().putInt("sim",-1).apply();
-                if(page==4) smsSettings();
+                if(page==4&&subPage) smsSettings();
                 if(preview!=null&&preview.isShowing()) simChoice.setText(simLabel()+"  ▾");
                 toast("Без доступа к SIM используется карта Android по умолчанию.");
             }

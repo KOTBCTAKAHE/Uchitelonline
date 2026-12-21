@@ -36,25 +36,31 @@ final class Updates {
     }
     void panel(LinearLayout view) {
         view.removeAllViews();
-        a.gap(view,12);
-        view.addView(a.art(R.drawable.campus),-1,a.dp(110));
-        a.gap(view,14);
-        LinearLayout card=a.box(true);
-        a.paint(card,a.TILE,16);
-        a.pad(card,16,14);
-        card.addView(a.label("Обновления",20,a.INK,true));
-        a.gap(card,6);
-        card.addView(a.label("Установлена версия "+current.versionName,15,a.MUTED,false));
+        LinearLayout card=a.card();
+        LinearLayout head=a.box(false);
+        android.widget.ImageView badge=a.art(R.drawable.update);
+        badge.setColorFilter(a.BLUE);
+        badge.setScaleType(android.widget.ImageView.ScaleType.CENTER);
+        a.paint(badge,a.TINT,14);
+        head.addView(badge,a.dp(42),a.dp(42));
+        a.gap(head,14);
+        LinearLayout text=a.box(true);
+        text.addView(a.label("Учитель онлайн "+current.versionName,16,a.INK,true));
+        a.gap(text,2);
+        text.addView(a.label("Журнал работает без интернета",13,a.MUTED,false));
+        a.grow(head,text);
+        card.addView(head);
         a.gap(card,14);
         card.addView(a.button("Проверить обновления",a.BLUE,a.WHITE,()->check(true)));
         Switch auto=new Switch(a);
         auto.setText("Проверять раз в сутки");
+        auto.setTextSize(15);
         auto.setTextColor(a.INK);
         auto.setChecked(a.db.getBoolean("autoCheck",true));
         auto.setOnCheckedChangeListener((v,on)->a.db.edit().putBoolean("autoCheck",on).apply());
-        a.pad(auto,0,14);
+        a.pad(auto,2,14);
         card.addView(auto);
-        card.addView(a.label("Проверка при открытии приложения. На GitHub отправляется только запрос о выпуске. Списки учеников и номера остаются на устройстве.",14,a.MUTED,false));
+        card.addView(a.label("На GitHub отправляется только запрос о выпуске. Списки учеников и номера остаются на телефоне.",13,a.MUTED,false));
         view.addView(card);
     }
     static HttpsURLConnection connect(String address) throws IOException {

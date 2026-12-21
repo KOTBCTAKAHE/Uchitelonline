@@ -53,7 +53,7 @@ final class Panel extends Dialog {
         super(b.owner,b.owner.dark?android.R.style.Theme_Material_Dialog_NoActionBar:android.R.style.Theme_Material_Light_Dialog_NoActionBar);
         spec=b; a=b.owner;content=b.view;
         accent=a.dark?0xff78b0ff:0xff2464ce;
-        surface=a.dark?0xff191f2a:Color.WHITE;
+        surface=a.CARD;
         setCanceledOnTouchOutside(true);
     }
     void setView(View v){content=v;}
@@ -99,6 +99,7 @@ final class Panel extends Dialog {
         a.gap(header,11);
         TextView heading=a.label(spec.title,20,a.INK,true);
         heading.setTypeface(Typeface.DEFAULT_BOLD);
+        heading.setTextSize(19);
         heading.setLetterSpacing(-.024f);
         heading.setMaxLines(3);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -147,7 +148,7 @@ final class Panel extends Dialog {
                 btn.setMinimumWidth(0);
                 btn.setMinWidth(0);
                 btn.setMinHeight(a.dp(48));
-                int bg=primary?(red?0xffd6323c:0xff2e6de3):red?a.ROSE:id==-3?a.TINT:a.TILE;
+                int bg=primary?(red?0xffd6323c:(a.dark?0xff3b7ff0:a.BLUE)):red?a.ROSE:id==-3?a.TINT:a.TILE;
                 background(btn,bg,15);
                 a.pad(btn,4,8);
                 btn.setId(primary?android.R.id.button1:id==-2?android.R.id.button2:android.R.id.button3);
@@ -181,7 +182,7 @@ final class Panel extends Dialog {
             a.pad(row,14,10);
             if(spec.symbol==R.drawable.attendance) {
                 View dot=new View(a);
-                int[] colors={0xff17af77,0xffef5350,0xffff9839,0xffedb300,0xff3979ed,0xff8e82e0};
+                int[] colors={0xff17af77,0xffef5350,0xffeea12b,0xff3979ed,0xff8e82e0,0xff9aa3b2,0xff9aa3b2};
                 a.paint(dot,colors[i%colors.length],6);
                 row.addView(dot,a.dp(10),a.dp(10));a.gap(row,10);
             }

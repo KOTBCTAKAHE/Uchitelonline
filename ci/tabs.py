@@ -25,7 +25,7 @@ def tap(node):
     time.sleep(.5)
 
 def find(root, text):
-    return next(node for node in root.iter('node') if node.get('text')==text)
+    return next(node for node in root.iter('node') if node.get('text')==text or (not node.get('text') and node.get('content-desc')==text))
 
 import os
 os.makedirs('previews',exist_ok=True)
