@@ -231,6 +231,7 @@ public class Journal extends Activity {
             ROSE=0xff4a2129; RED=0xffff9e9e; HONEY=0xff46351a; AMBER=0xffffcf7a;
         }
         turkmen=db.getBoolean("tm",false);
+        smsLang=db.getInt("smsLang",BOTH);
         super.onCreate(state);
         getWindow().setStatusBarColor(PAPER);
         getWindow().setNavigationBarColor(CARD);
@@ -669,15 +670,25 @@ public class Journal extends Activity {
         reset();
         reveal(scroll,0);
     }
+    // Язык SMS: только русский, только туркменский или оба перевода в одном сообщении
+    static final int RUSSIAN=0, TURKMEN=1, BOTH=2;
+    int smsLang;
+    static final String[] LANGUAGES={"Русский","Türkmençe","Оба языка"};
+    boolean[] smsLanguages() { return smsLang==BOTH?new boolean[]{false,true}:new boolean[]{smsLang==TURKMEN}; }
     String message(Pupil p) {
-        int type=reason(p);
-        return p.fill(db.getString(templateKey(type==0),defaultText(type==0)),day,type,shift);
+        return message(p,reason(p),day);
     }
-    String templateKey(boolean school) {
-        return (turkmen?"tm/":"")+(school?"schoolText":"lessonText");
+    String message(Pupil p,int type,LocalDate date) {
+        List<String> parts=new ArrayList<>();
+        for(boolean tm:smsLanguages())
+            parts.add(p.fill(db.getString(templateKey(tm,type==0),defaultText(tm,type==0)),date,type,shift));
+        return String.join("\n",parts);
     }
-    String defaultText(boolean school) {
-        if(!turkmen) return Pupil.template(school?0:1);
+    String templateKey(boolean tm,boolean school) {
+        return (tm?"tm/":"")+(school?"schoolText":"lessonText");
+    }
+    String defaultText(boolean tm,boolean school) {
+        if(!tm) return Pupil.template(school?0:1);
         return "{дата} • {смена}-nji çalşyk • {имя} ({класс}) — "+
             (school?"şu gün mekdebe gelmedi.":"№ {урок} sapaga gatnaşmady.");
     }
@@ -698,17 +709,37 @@ public class Journal extends Activity {
         LinearLayout languages=box(false);
         paint(languages,TILE,18);
         pad(languages,4,4);
-        for(int i=0;i<2;i++) {
-            boolean tm=i==1;
-            boolean on=turkmen==tm;
-            TextView b=button(tm?"Türkmençe":"Русский",on?CARD:TILE,on?BLUE:MUTED,()->{
-                turkmen=tm;db.edit().putBoolean("tm",tm).apply();smsSettings();
+        for(int i=0;i<3;i++) {
+            int lang=i;
+            boolean on=smsLang==lang;
+            TextView b=button(LANGUAGES[i],on?CARD:TILE,on?BLUE:MUTED,()->{
+                smsLang=lang;
+                turkmen=lang==TURKMEN;
+                db.edit().putInt("smsLang",lang).putBoolean("tm",turkmen).apply();
+                smsSettings();
             });
+            b.setTextSize(14);
+            pad(b,6,8);
             if(on&&!dark) b.setElevation(dp(1));
             b.setSelected(on);
             grow(languages,b);
         }
         settings.addView(languages);
+        LinearLayout sample=card();
+        gap(settings,10);
+        sample.addView(label("Так получат родители",14,MUTED,true));
+        gap(sample,8);
+        Pupil demo=new Pupil("sample","Иванова Айгуль","7А","+99361000000");
+        TextView bubble=label(message(demo,0,LocalDate.now()),15,INK,false);
+        bubble.setLineSpacing(dp(2),1);
+        paint(bubble,TINT,16);
+        pad(bubble,12,10);
+        sample.addView(bubble);
+        if(smsLang==BOTH) {
+            gap(sample,8);
+            sample.addView(label("В одном SMS оба перевода: сначала русский, затем туркменский. Такое сообщение длиннее, и оператор может посчитать его за 2–3 SMS.",13,MUTED,false));
+        }
+        settings.addView(sample);
         settings.addView(caption("SIM-карта для отправки"));
         LinearLayout simCard=card();
         simCard.addView(row(R.drawable.mail,"Отправлять с карты",simLabel(),this::chooseSim));
@@ -718,21 +749,28 @@ public class Journal extends Activity {
         hint.setLineSpacing(dp(2),1);
         hint.setPadding(dp(4),0,dp(4),dp(10));
         settings.addView(hint);
-        editor(true);
-        editor(false);
+        for(boolean tm:smsLanguages()) {
+            if(smsLang==BOTH) {
+                TextView lang=title(tm?"Türkmençe":"Русский",17);
+                lang.setPadding(dp(4),dp(4),dp(4),dp(10));
+                settings.addView(lang);
+            }
+            editor(tm,true);
+            editor(tm,false);
+        }
         TextView note=label("Статус SMS виден в журнале рядом с учеником. При ошибке проверьте причину перед повторной отправкой.",14,MUTED,false);
         note.setPadding(dp(4),dp(4),dp(4),dp(12));
         settings.addView(note);
     }
-    void editor(boolean school) {
-        String key=templateKey(school), original=defaultText(school);
+    void editor(boolean tm,boolean school) {
+        String key=templateKey(tm,school), original=defaultText(tm,school);
         LinearLayout card=card();
         LinearLayout head=box(false);
         View dot=new View(this);
         paint(dot,school?RED:AMBER,5);
         head.addView(dot,dp(10),dp(10));
         gap(head,8);
-        head.addView(label(school?"Нет в школе":"Нет на уроке",17,INK,true));
+        head.addView(label(tm?(school?"Mekdebe gelmedi":"Sapaga gatnaşmady"):(school?"Нет в школе":"Нет на уроке"),17,INK,true));
         card.addView(head);
         gap(card,10);
         EditText text=field("Текст сообщения",db.getString(key,original),InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE);
@@ -1229,7 +1267,7 @@ public class Journal extends Activity {
         work.addView(row(R.drawable.calendar,"Расписание классов","Какой класс на каком уроке — журнал откроет его сам",
             ()->timetable(Math.min(6,LocalDate.now().getDayOfWeek().getValue()),shift)));
         divider(work);
-        work.addView(row(R.drawable.mail,"SMS · шаблоны и SIM",(turkmen?"Türkmençe":"Русский")+" · "+simLabel(),this::smsSettings));
+        work.addView(row(R.drawable.mail,"SMS · шаблоны и SIM",(smsLang==BOTH?"Русский + Türkmençe":LANGUAGES[smsLang])+" · "+simLabel(),this::smsSettings));
         settings.addView(work);
 
         settings.addView(caption("Оформление"));
