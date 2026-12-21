@@ -1,8 +1,6 @@
 name: Verify 3.1 to 4.0 Android upgrade
 on:
-  push:
-    paths: ['ci/upgrade.py']
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -20,9 +18,7 @@ jobs:
           set -eo pipefail
           curl -fsSL https://github.com/KOTBCTAKAHE/Uchitelonline/releases/download/v3.1.0/Uchitel.apk -o previous.apk
           echo 'a776e77bbde7aaa52697122c52a8d72fe167d3b3b2d984f723555e59a57f3f28  previous.apk' | sha256sum -c -
-          for hash in 954200ab1bea23e5e0863fe3e9ddb0c7f04aaa81 fe5453515baae97bd16876c0279360f046917e12 819b5f840f254d6a97aeb7d9a2504e4ad415dfd0 1d75dd7576569c297da4b2343d43074545e7bc4c 5eb9d61be03f199b8190c656a7541ef052910258 0c7b666524e35c9f8e3bca2d024d9781602f21af 33a6b3834be7607fa048bd23725cd9897fd0ae09 0b83c1503b65df10eac0c608d2f58674d4ddb7d4 153b5ddc66889d665a2efa499d44484137b0fa3d 0337b514c5a640873783fdcabc0c7904ffdf6645; do
-            gh api "repos/$GITHUB_REPOSITORY/git/blobs/$hash" --jq .content | base64 -d >> Four.apk
-          done
+          curl -fsSL https://github.com/KOTBCTAKAHE/Uchitelonline/releases/download/v4.0.0/Uchitel.apk -o Four.apk
           echo 'e276ebf4400b1030aa03386c3fd0f6a0ee29f7509cd4650c45786f2e8d136bc2  Four.apk' | sha256sum -c -
           sudo chmod 666 /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
