@@ -40,6 +40,14 @@ find(root,'Отсутствовали · 0')
 tap(find(root,'Сортировка'))
 root=screen()
 tap(find(root,'Сначала младшие'))
-tap(find(screen(),'Применить'))
+def apply(root):
+    buttons=[n for n in root.iter('node') if n.get('resource-id')=='android:id/button1' or n.get('text','').casefold()=='применить']
+    assert buttons,[(n.get('text'),n.get('resource-id')) for n in root.iter('node')]
+    print("Applying",buttons[0].get('text'))
+    tap(buttons[0])
+apply(screen())
 find(screen(),'Отсутствовали · 0')
+tap(find(screen(),'Сортировка'))
+assert find(screen(),'Сначала младшие').get('checked')=='true'
+apply(screen())
 print('History week, day report and sorting passed')
