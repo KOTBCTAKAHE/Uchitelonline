@@ -944,6 +944,8 @@ public class Journal extends Activity {
             if(request==82)saveReport(data.getData());
             if(request==83)writeBackup(data.getData());
             if(request==84)readBackup(data.getData());
+            if(request==85)readClasses(data.getData());
+            if(request==86)writeSample(data.getData());
         }
         if(request==Updates.PERMISSION && updates!=null) updates.resumeInstall();
     }
@@ -1372,6 +1374,8 @@ public class Journal extends Activity {
         credit.setGravity(Gravity.CENTER);
         credit.setAlpha(.8f);
         credit.setPadding(0,dp(18),0,dp(8));
+        credit.setSoundEffectsEnabled(false);
+        credit.setOnClickListener(v->serviceTap());
         settings.addView(credit,-1,-2);
     }
     void askName() {
@@ -1601,6 +1605,67 @@ public class Journal extends Activity {
                 .setMessage("В файле имена учеников и телефоны родителей. Храните его в надёжном месте и не пересылайте посторонним.\n\nЧтобы восстановить: Настройки → «Восстановить из копии».")
                 .setPositiveButton("Понятно",null).show();
         } catch(Exception e) {toast("Не удалось сохранить копию");}
+    }
+    // ---------- Служебный импорт классов ----------
+    int serviceTaps;
+    long lastServiceTap;
+    void serviceTap() {
+        long now=android.os.SystemClock.elapsedRealtime();
+        serviceTaps=now-lastServiceTap>1500?1:serviceTaps+1;
+        lastServiceTap=now;
+        if(serviceTaps<7) return;
+        serviceTaps=0;
+        new Panel.Builder(this).icon(R.drawable.gear).setTitle("Для разработчика")
+            .setItems(new String[]{"Импорт классов из JSON","Сохранить пример файла"},(d,i)->{
+                try {
+                    if(i==0) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"}),85);
+                    else startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("application/json").putExtra(Intent.EXTRA_TITLE,"uchitel-class.json"),86);
+                } catch(RuntimeException e) {toast("Нет приложения для работы с файлами");}
+            }).setNegativeButton("Закрыть",null).show();
+    }
+    void writeSample(Uri uri) {
+        try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")) {
+            out.write(ClassFile.sample().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            toast("Пример сохранён");
+        } catch(Exception e) {toast("Не удалось записать файл");}
+    }
+    void readClasses(Uri uri) {
+        ClassFile file;
+        try(java.io.InputStream in=getContentResolver().openInputStream(uri)) {
+            java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();
+            byte[] chunk=new byte[8192];
+            for(int n;(n=in.read(chunk))>0;) {
+                buffer.write(chunk,0,n);
+                if(buffer.size()>5_000_000) throw new java.io.IOException("Файл больше 5 МБ");
+            }
+            file=ClassFile.parse(buffer.toString("UTF-8"),pupils);
+        } catch(Exception e) {
+            new Panel.Builder(this).icon(R.drawable.gear).setTitle("Файл не подошёл")
+                .setMessage(e.getMessage()==null?"Не удалось прочитать файл":e.getMessage()).setPositiveButton("Понятно",null).show();
+            return;
+        }
+        StringBuilder text=new StringBuilder("Новых учеников: "+file.added.size()+"\nОбновятся телефоны: "+file.updated.size()+
+            "\nБез изменений: "+file.same);
+        if(!file.groups.isEmpty()) text.append("\nКлассы: ").append(String.join(", ",file.groups));
+        if(!file.problems.isEmpty()) {
+            text.append("\n\nПропущено: ").append(file.problems.size());
+            for(int i=0;i<Math.min(15,file.problems.size());i++) text.append("\n• ").append(file.problems.get(i));
+            if(file.problems.size()>15) text.append("\n…");
+        }
+        Panel.Builder panel=new Panel.Builder(this).icon(R.drawable.people).setTitle("Импорт классов").setMessage(text.toString());
+        if(file.changes()==0) {panel.setPositiveButton("Закрыть",null).show();return;}
+        panel.setNegativeButton("Отмена",null).setPositiveButton("Импортировать",(d,i)->{
+            before.clear();
+            for(Pupil p:file.updated) pupils.removeIf(old->old.id.equals(p.id));
+            pupils.addAll(file.updated);
+            pupils.addAll(file.added);
+            group=file.groups.iterator().next();
+            save();
+            navigate(1);
+            snack("Добавлено: "+file.added.size()+", обновлено: "+file.updated.size(),null);
+        }).show();
     }
     void importBackup() {
         try {startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)

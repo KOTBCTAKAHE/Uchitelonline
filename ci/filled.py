@@ -84,3 +84,39 @@ time.sleep(4)
 capture('dark_class')
 assert shell('pidof',APP).strip()
 print('Large text and dark class passed')
+
+# Служебный импорт: семь быстрых нажатий, выбор файла, подтверждение.
+CLASSES={'format':'uchitel-class','version':1,'classes':[
+    {'class':'7A','pupils':[{'name':'Аманов Батыр','phone':'65000009'},{'name':'Новый Ученик','phone':'+99361000077'}]},
+    {'class':'9В','pupils':[{'name':'Вторая Ученица','phone':'61000078','phone2':'61000079'},{'name':'Без Номера'}]}]}
+with open('uchitel-class.json','w',encoding='utf-8') as f: json.dump(CLASSES,f,ensure_ascii=False)
+adb('push','uchitel-class.json','/sdcard/Download/uchitel-class.json')
+shell('content','call','--uri','content://media','--method','scan_volume','--arg','external_primary')
+start()
+time.sleep(4)
+tap('Настройки')
+for _ in range(4): shell('input','swipe','160','500','160','100','150')
+time.sleep(1)
+credit=[n for n in nodes() if n.get('text')=='Учитель онлайн · Создано Самуэлем'][0]
+x,y,r,b=map(int,re.findall(r'\d+',credit.get('bounds')))
+shell('for i in 1 2 3 4 5 6 7; do input tap %d %d; done'%((x+r)//2,(y+b)//2))
+time.sleep(1)
+capture('service')
+tap('Импорт классов из JSON')
+time.sleep(4)
+capture('picker')
+tap('uchitel-class.json')
+time.sleep(2)
+capture('import')
+message='\n'.join(texts())
+for part in ('Новых учеников: 2','Обновятся телефоны: 1','Пропущено: 1','Без Номера: проверьте phone'): assert part in message,(part,message)
+tap('Импортировать')
+time.sleep(1)
+capture('imported')
+saved=shell('cat',PREFS)
+assert '+99365000009' in saved and '+99361000079' in saved
+people=json.loads(re.search(r'name="pupils">(.*?)</string>',saved,re.S).group(1).replace('&quot;','"'))
+assert len(people)==12
+assert next(p for p in people if p[1]=='Аманов Батыр')[0]=='p0'
+assert {p[2] for p in people}=={'7А','8Б','9В'}
+print('Class import passed')
