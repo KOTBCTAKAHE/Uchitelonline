@@ -538,6 +538,7 @@ public class Journal extends Activity {
         super.onResume();
         if(list!=null) {
             db.registerOnSharedPreferenceChangeListener(listener);
+            if(scanner!=null) scanner.resume();
             schedule.removeCallbacks(tick);
             tick.run();
             render();
@@ -546,6 +547,7 @@ public class Journal extends Activity {
     @Override protected void onPause() {
         if(db!=null) db.unregisterOnSharedPreferenceChangeListener(listener);
         if(schedule!=null) schedule.removeCallbacks(tick);
+        if(scanner!=null) scanner.pause();
         super.onPause();
     }
     Tour tour;
@@ -558,6 +560,7 @@ public class Journal extends Activity {
     @Override public void onBackPressed() {
         if(tour!=null&&tour.showing()) {tour.close();return;}
         if(rolling!=null&&rolling.showing()) {rolling.close();return;}
+        if(scanner!=null&&scanner.showing()) {scanner.close();return;}
         if(page==0&&searchOpen) {toggleSearch();return;}
         if(subPage) {preferences();return;}
         if(page!=0) {navigate(0);return;}
@@ -946,6 +949,7 @@ public class Journal extends Activity {
             if(request==84)readBackup(data.getData());
             if(request==85)readClasses(data.getData());
             if(request==86)writeSample(data.getData());
+            if(request==87)readQr(data.getData());
         }
         if(request==Updates.PERMISSION && updates!=null) updates.resumeInstall();
     }
@@ -1616,9 +1620,11 @@ public class Journal extends Activity {
         if(serviceTaps<7) return;
         serviceTaps=0;
         new Panel.Builder(this).icon(R.drawable.gear).setTitle("Для разработчика")
-            .setItems(new String[]{"Импорт классов из JSON","Сохранить пример файла"},(d,i)->{
+            .setItems(new String[]{"Вставить текст","Сканировать QR","Импорт классов из JSON","Сохранить пример файла"},(d,i)->{
+                if(i==0) {pasteClasses();return;}
+                if(i==1) {scanClasses();return;}
                 try {
-                    if(i==0) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    if(i==2) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"}),85);
                     else startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/json").putExtra(Intent.EXTRA_TITLE,"uchitel-class.json"),86);
@@ -1631,6 +1637,74 @@ public class Journal extends Activity {
             toast("Пример сохранён");
         } catch(Exception e) {toast("Не удалось записать файл");}
     }
+    void pasteClasses() {
+        LinearLayout body=box(true);
+        pad(body,18,6);
+        TextView about=label("Первая строка — класс, ниже ученики: имя; телефон; второй телефон. Подойдёт и JSON, и таблица из Excel.",14,MUTED,false);
+        about.setLineSpacing(dp(2),1);
+        body.addView(about);
+        gap(body,10);
+        EditText text=field("7А\nАманов Батыр; 61000001; 62000001\nАтаева Огулджан; 61000002","",
+            InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_MULTI_LINE|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        text.setSingleLine(false);
+        text.setMinLines(5);
+        text.setMaxLines(9);
+        text.setTextSize(15);
+        text.setGravity(Gravity.TOP);
+        body.addView(text);
+        gap(body,10);
+        body.addView(button("Вставить из буфера",TINT,BLUE,()->{
+            ClipData clip=getSystemService(android.content.ClipboardManager.class).getPrimaryClip();
+            CharSequence value=clip==null||clip.getItemCount()==0?null:clip.getItemAt(0).coerceToText(this);
+            if(value==null||value.length()==0) {toast("Буфер пуст");return;}
+            text.setText(value);
+        }));
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(body);
+        Panel panel=new Panel.Builder(this).icon(R.drawable.people).setTitle("Вставить список").setView(viewport)
+            .setNegativeButton("Отмена",null).setPositiveButton("Проверить",null).show();
+        // Окно с текстом остаётся открытым, пока список не импортирован: ошибку можно сразу поправить.
+        panel.getButton(-1).setOnClickListener(v->{
+            try {previewClasses(ClassFile.parse(text.getText().toString(),pupils),panel::dismiss);}
+            catch(JSONException e) {classError("Текст не подошёл",e);}
+        });
+    }
+    Scanner scanner;
+    void scanClasses() {
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.CAMERA},44);
+            return;
+        }
+        openScanner();
+    }
+    void openScanner() {
+        if(scanner!=null&&scanner.showing()) return;
+        hideSnack();
+        scanner=new Scanner(this,this::acceptQr);
+        scanner.show(stage);
+    }
+    boolean acceptQr(String text) {
+        ClassFile file;
+        try {file=ClassFile.parse(text,pupils);}
+        catch(JSONException e) {return false;}
+        if(scanner!=null) scanner.close();
+        previewClasses(file,()->{});
+        return true;
+    }
+    void pickQr() {
+        try {startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"),87);}
+        catch(RuntimeException e) {toast("Нет приложения для выбора картинки");}
+    }
+    void readQr(Uri uri) {
+        String text=null;
+        try {text=Scanner.decode(this,uri);} catch(Exception ignored) {}
+        if(text==null) toast("QR на картинке не найден");
+        else if(!acceptQr(text)) toast("В этом QR нет списка класса");
+    }
+    void classError(String title,Exception e) {
+        new Panel.Builder(this).icon(R.drawable.gear).setTitle(title)
+            .setMessage(e.getMessage()==null?"Не удалось прочитать список":e.getMessage()).setPositiveButton("Понятно",null).show();
+    }
     void readClasses(Uri uri) {
         ClassFile file;
         try(java.io.InputStream in=getContentResolver().openInputStream(uri)) {
@@ -1641,11 +1715,10 @@ public class Journal extends Activity {
                 if(buffer.size()>5_000_000) throw new java.io.IOException("Файл больше 5 МБ");
             }
             file=ClassFile.parse(buffer.toString("UTF-8"),pupils);
-        } catch(Exception e) {
-            new Panel.Builder(this).icon(R.drawable.gear).setTitle("Файл не подошёл")
-                .setMessage(e.getMessage()==null?"Не удалось прочитать файл":e.getMessage()).setPositiveButton("Понятно",null).show();
-            return;
-        }
+        } catch(Exception e) {classError("Файл не подошёл",e);return;}
+        previewClasses(file,()->{});
+    }
+    void previewClasses(ClassFile file,Runnable done) {
         StringBuilder text=new StringBuilder("Новых учеников: "+file.added.size()+"\nОбновятся телефоны: "+file.updated.size()+
             "\nБез изменений: "+file.same);
         if(!file.groups.isEmpty()) text.append("\nКлассы: ").append(String.join(", ",file.groups));
@@ -1662,6 +1735,7 @@ public class Journal extends Activity {
             pupils.addAll(file.updated);
             pupils.addAll(file.added);
             group=file.groups.iterator().next();
+            done.run();
             save();
             navigate(1);
             snack("Добавлено: "+file.added.size()+", обновлено: "+file.updated.size(),null);
@@ -2278,6 +2352,10 @@ public class Journal extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
+        if(code==44) {
+            openScanner();
+            if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) scanner.hint.setText("Нет доступа к камере. Выберите картинку с QR.");
+        }
         if(code==43) {
             if(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED) showCards();
             else {

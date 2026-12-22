@@ -120,3 +120,64 @@ assert len(people)==12
 assert next(p for p in people if p[1]=='Аманов Батыр')[0]=='p0'
 assert {p[2] for p in people}=={'7А','8Б','9В'}
 print('Class import passed')
+
+# Вставка текста и QR.
+def service():
+    tap('Настройки')
+    for _ in range(4): shell('input','swipe','160','500','160','100','150')
+    time.sleep(1)
+    shell('for i in 1 2 3 4 5 6 7; do input tap %d %d; done'%((x+r)//2,(y+b)//2))
+    time.sleep(1)
+def saved_people():
+    data=shell('cat',PREFS)
+    return json.loads(re.search(r'name="pupils">(.*?)</string>',data,re.S).group(1).replace('&quot;','"'))
+start()
+time.sleep(4)
+service()
+tap('Вставить текст')
+field=[n for n in nodes() if n.get('class')=='android.widget.EditText'][-1]
+l,t,rr,bb=map(int,re.findall(r'\d+',field.get('bounds')))
+shell('input','tap',str((l+rr)//2),str((t+bb)//2))
+time.sleep(1)
+shell('input','text','7A'); shell('input','keyevent','66')
+shell("input text 'Test%sOne;61000088;62000088'")
+time.sleep(1)
+capture('paste')
+shell('input','keyevent','4')
+time.sleep(1)
+tap('Проверить')
+capture('paste_check')
+assert 'Новых учеников: 1' in '\n'.join(texts()),texts()
+tap('Импортировать')
+time.sleep(1)
+assert ['Test One','7А','+99361000088','+99362000088'] in [p[1:] for p in saved_people()]
+print('Text import passed')
+adb('push','ci/class-qr.png','/sdcard/Pictures/class-qr.png')
+shell('content','call','--uri','content://media','--method','scan_volume','--arg','external_primary')
+shell('pm','grant',APP,'android.permission.CAMERA')
+service()
+tap('Сканировать QR')
+time.sleep(4)
+capture('scanner')
+assert 'Сканировать QR' in texts(),texts()
+print('Camera:',[t for t in texts() if 'амер' in t])
+for attempt in range(6):
+    tap('Выбрать картинку с QR')
+    time.sleep(4)
+    # В сетке нет названий, поэтому переключаем на список.
+    if any(n.get('content-desc')=='List view' for n in nodes()): tap('List view')
+    if 'class-qr.png' in texts(): break
+    print('Picker is not ready:',[n.get('content-desc') for n in nodes() if n.get('content-desc')])
+    shell('input','keyevent','4')
+    shell('content','call','--uri','content://media','--method','scan_volume','--arg','external_primary')
+    time.sleep(3)
+capture('qr_picker')
+tap('class-qr.png')
+time.sleep(3)
+capture('qr_check')
+assert 'Обновятся телефоны: 3' in '\n'.join(texts()),texts()
+tap('Импортировать')
+time.sleep(1)
+assert ['Аманов Батыр','7А','+99361000001','+99362000001'] in [p[1:] for p in saved_people()]
+assert shell('pidof',APP).strip()
+print('QR import passed')

@@ -6,6 +6,7 @@ import org.json.*;
 /**
  * Файл со списком классов, формат uchitel-class, версия 1:
  * {"format":"uchitel-class","version":1,"classes":[{"class":"7А","pupils":[{"name":"…","phone":"…","phone2":"…"}]}]}
+ * Простой текст: строка с классом, под ней «имя; телефон; второй телефон». Можно с табуляцией, как из Excel.
  * phone2 необязателен. Ученик узнаётся по имени и классу: его отметки сохраняются, меняются только телефоны.
  */
 final class ClassFile {
@@ -33,8 +34,50 @@ final class ClassFile {
         return lookalike(p.group)+"/"+p.name.toLowerCase(Locale.ROOT).replace('ё','е');
     }
 
+    static final String CLASS="([1-9]|1[0-2])\\s*[-\"«]?\\s*[А-ЯЁа-яёA-Za-z]\\s*[\"»]?";
+    static final java.util.regex.Pattern
+        HEADER=java.util.regex.Pattern.compile("(?:класс\\s*:?\\s*)?("+CLASS+")(?:\\s*класс)?\\s*:?",
+            java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.UNICODE_CASE),
+        SPACED=java.util.regex.Pattern.compile("(.*?\\p{L}\\.?)[\\s,:–—-]+(\\+?[0-9][0-9\\s()-]{6,}[0-9])(?:\\s*[,/]\\s*(\\+?[0-9][0-9\\s()-]{6,}[0-9]))?");
+    /** Простой текст превращается в те же данные, что и JSON, поэтому проверки общие. */
+    static JSONObject fromText(String source) throws JSONException {
+        Map<String,JSONArray> classes=new LinkedHashMap<>();
+        String current=null;
+        for(String raw:source.split("\\R")) {
+            String line=raw.trim().replaceFirst("^\\d{1,2}[.)]\\s+","");
+            if(line.isEmpty()) continue;
+            java.util.regex.Matcher header=HEADER.matcher(line);
+            if(header.matches()) {
+                current=header.group(1);
+                classes.computeIfAbsent(current,k->new JSONArray());
+                continue;
+            }
+            List<String> cells=new ArrayList<>();
+            for(String cell:line.split("[;\\t|]")) cells.add(cell.trim());
+            String group=current;
+            if(cells.size()>1) {
+                // Таблица: класс может стоять в первом столбце каждой строки.
+                java.util.regex.Matcher first=HEADER.matcher(cells.get(0));
+                if(first.matches()) {group=first.group(1);cells.remove(0);}
+            }
+            if(cells.size()==1) {
+                java.util.regex.Matcher m=SPACED.matcher(cells.get(0));
+                if(m.matches()) cells=Arrays.asList(m.group(1),m.group(2),m.group(3)==null?"":m.group(3));
+            }
+            if(group==null) throw new JSONException("Первой строкой укажите класс, например 7А");
+            classes.computeIfAbsent(group,k->new JSONArray()).put(new JSONObject().put("name",cells.get(0))
+                .put("phone",cells.size()>1?cells.get(1):"").put("phone2",cells.size()>2?cells.get(2):""));
+        }
+        if(classes.isEmpty()) throw new JSONException("Список пуст");
+        JSONArray list=new JSONArray();
+        for(Map.Entry<String,JSONArray> e:classes.entrySet()) list.put(new JSONObject().put("class",e.getKey()).put("pupils",e.getValue()));
+        return new JSONObject().put("format",FORMAT).put("version",VERSION).put("classes",list);
+    }
+
     static ClassFile parse(String json,List<Pupil> current) throws JSONException {
-        JSONObject root=new JSONObject(json.startsWith("\ufeff")?json.substring(1):json);
+        String source=json.replace("\ufeff","").replace('\u00a0',' ').trim();
+        JSONObject root=source.startsWith("{")||source.startsWith("[")?
+            new JSONObject(source.replace('“','"').replace('”','"').replace('„','"')):fromText(source);
         if(!FORMAT.equals(root.optString("format"))) throw new JSONException("В файле нет \"format\": \""+FORMAT+"\"");
         if(root.optInt("version")!=VERSION) throw new JSONException("Поддерживается только \"version\": "+VERSION);
         JSONArray classes=root.optJSONArray("classes");
