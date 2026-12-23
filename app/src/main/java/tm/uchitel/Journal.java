@@ -378,6 +378,8 @@ public class Journal extends Activity {
         roster.addView(tools);
         tip=tipCard();
         roster.addView(tip);
+        contactTip=contactsTip();
+        roster.addView(contactTip);
         list=box(true);
         roster.addView(list);
         content.addView(roster);
@@ -517,7 +519,7 @@ public class Journal extends Activity {
         gap(text,8);
         TextView ok=label("Понятно",14,BLUE,true);
         ok.setPadding(0,dp(4),dp(12),dp(4));
-        ok.setOnClickListener(v->{db.edit().putBoolean("tipSeen",true).apply();c.setVisibility(View.GONE);});
+        ok.setOnClickListener(v->{db.edit().putBoolean("tipSeen",true).apply();render();});
         text.addView(ok);
         grow(c,text);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
@@ -539,6 +541,7 @@ public class Journal extends Activity {
         if(list!=null) {
             db.registerOnSharedPreferenceChangeListener(listener);
             if(scanner!=null) scanner.resume();
+            contacts.load(this::contactsChanged);
             schedule.removeCallbacks(tick);
             tick.run();
             render();
@@ -574,7 +577,7 @@ public class Journal extends Activity {
     boolean subPage;
     TextView heading,greeting,add,simChoice,classLine,roll,everyone;
     ImageView lens;
-    LinearLayout tools;
+    LinearLayout tools,contactTip;
     boolean searchOpen;
     HorizontalScrollView week;
     LinearLayout days,nav,tip;
@@ -1325,6 +1328,9 @@ public class Journal extends Activity {
             ()->timetable(Math.min(6,LocalDate.now().getDayOfWeek().getValue()),shift)));
         divider(work);
         work.addView(row(R.drawable.mail,"SMS · шаблоны и SIM",(smsLang==BOTH?"Русский + Türkmençe":LANGUAGES[smsLang])+" · "+simLabel(),this::smsSettings));
+        divider(work);
+        boolean named=contacts.allowed();
+        work.addView(row(R.drawable.phone,"Имена родителей из контактов",named?"Включены · найдено: "+contacts.names.size():"Выключены · нажмите, чтобы включить",named?null:this::askContacts));
         settings.addView(work);
 
         settings.addView(caption("Оформление"));
@@ -1429,6 +1435,67 @@ public class Journal extends Activity {
     Book.Summary summary(Pupil p,java.time.YearMonth month) {
         return new Book.Summary(p,month,key->db.getBoolean(key,false));
     }
+    // ---------- Родители: имя из контактов и звонок ----------
+    final Contacts contacts=new Contacts(this);
+    void contactsChanged() {
+        render();
+        if(page==4&&!subPage) preferences();
+    }
+    void askContacts() {
+        db.edit().putBoolean("contactsAsked",true).apply();
+        if(contacts.allowed()) {contacts.load(this::contactsChanged);return;}
+        requestPermissions(new String[]{Manifest.permission.READ_CONTACTS},45);
+    }
+    /** Открывает набор с готовым номером: случайное нажатие ещё не звонок. */
+    void dial(String number) {
+        try {startActivity(new Intent(Intent.ACTION_DIAL,Uri.fromParts("tel",number,null)));}
+        catch(RuntimeException e) {toast("На этом устройстве нельзя позвонить");}
+    }
+    void call(Pupil p) {
+        List<String> numbers=p.numbers();
+        if(numbers.size()==1) {dial(numbers.get(0));return;}
+        String[] choices=new String[numbers.size()];
+        for(int i=0;i<choices.length;i++) choices[i]=contacts.full(numbers.get(i));
+        new Panel.Builder(this).icon(R.drawable.phone).setTitle("Кому позвонить?")
+            .setItems(choices,(d,i)->dial(numbers.get(i))).setNegativeButton("Отмена",null).show();
+    }
+    String parents(Pupil p) {
+        List<String> known=new ArrayList<>();
+        for(String n:p.numbers()) if(!contacts.name(n).isEmpty()) known.add(contacts.name(n));
+        return String.join(", ",known);
+    }
+    TextView callChip(Pupil p) {
+        String who=parents(p);
+        TextView chip=button(who.isEmpty()?"Позвонить родителям":who,TILE,BLUE,()->call(p));
+        chip.setTextSize(14);
+        single(chip,44);
+        chip.setEllipsize(TextUtils.TruncateAt.END);
+        chip.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        pad(chip,12,4);
+        iconLeft(chip,R.drawable.phone,GREEN);
+        chip.setContentDescription("Позвонить родителям: "+p.name+(who.isEmpty()?"":". "+who));
+        return chip;
+    }
+    LinearLayout contactsTip() {
+        LinearLayout c=box(true);
+        paint(c,TINT,18);
+        pad(c,14,12);
+        c.addView(label("Показывать имена родителей?",15,INK,true));
+        gap(c,3);
+        TextView body=label("Если номер есть в контактах телефона, рядом с учеником будет имя, например «Мама Батыра». Контакты никуда не отправляются.",14,MUTED,false);
+        body.setLineSpacing(dp(2),1);
+        c.addView(body);
+        gap(c,8);
+        LinearLayout actions=box(false);
+        grow(actions,button("Не сейчас",CARD,MUTED,()->{db.edit().putBoolean("contactsAsked",true).apply();render();}));
+        gap(actions,8);
+        grow(actions,button("Показывать",PRIMARY,WHITE,this::askContacts));
+        c.addView(actions);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+        lp.bottomMargin=dp(10);
+        c.setLayoutParams(lp);
+        return c;
+    }
     void profile(Pupil p) {
         java.time.YearMonth m=page==3?monthShown:java.time.YearMonth.from(day);
         Book.Summary s=summary(p,m);
@@ -1448,15 +1515,34 @@ public class Journal extends Activity {
             gap(body,6);
         }
         gap(body,6);
-        String phones=String.join("   ",p.numbers());
-        body.addView(label("Телефон родителя: "+phones,14,MUTED,false));
+        body.addView(label("Родители",14,MUTED,true));
+        for(String number:p.numbers()) {
+            gap(body,6);
+            String known=contacts.name(number);
+            LinearLayout line=box(false);
+            paint(line,TILE,14);
+            line.setPadding(dp(12),dp(8),dp(8),dp(8));
+            LinearLayout who=box(true);
+            who.addView(label(known.isEmpty()?number:known,16,INK,true));
+            if(!known.isEmpty()) who.addView(label(number,14,MUTED,false));
+            grow(line,who);
+            gap(line,8);
+            TextView ring=button("Позвонить",MINT,GREEN,()->dial(number));
+            iconLeft(ring,R.drawable.phone,GREEN);
+            ring.setTextSize(14);
+            single(ring,46);
+            pad(ring,12,4);
+            ring.setContentDescription("Позвонить: "+contacts.full(number));
+            line.addView(ring);
+            body.addView(line);
+        }
         ScrollView viewport=new ScrollView(this);
         viewport.addView(body);
         new Panel.Builder(this).icon(R.drawable.chart).setTitle(p.name+" · "+p.group).setView(viewport)
             .setPositiveButton("Закрыть",null).setNeutralButton("Изменить",(d,i)->form(p)).show();
     }
     LinearLayout tiles(int[] values) {
-        String[] names={"Дней\nс пропусками","Целых\nдней","Отдельных\nуроков","Опозданий"};
+        String[] names={"Дней","Целых\nдней","Уроков","Опоз-\nданий"};
         int[] fg={BLUE,RED,AMBER,MUTED};
         int[] bg={TINT,ROSE,HONEY,TILE};
         LinearLayout row=box(false);
@@ -2026,7 +2112,7 @@ public class Journal extends Activity {
             paint(message,TILE,18);
             pad(message,12,8);
             CheckBox check=new CheckBox(this);
-            check.setText(item.phone+(item.failed?" · повтор":""));
+            check.setText(contacts.full(item.phone)+(item.failed?" · повтор":""));
             check.setTextSize(15);
             check.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
             check.setTextColor(item.failed?RED:INK);
@@ -2131,6 +2217,9 @@ public class Journal extends Activity {
         }
         shortcuts.setVisibility((today0&&!finding&&workday)||(page==2&&!overview)?View.VISIBLE:View.GONE);
         tip.setVisibility(!finding&&page==0&&!pupils.isEmpty()&&Daily.schoolDay(day)&&!db.getBoolean("tipSeen",false)?View.VISIBLE:View.GONE);
+        // Предложение показываем один раз и не вместе с подсказкой об отметках.
+        contactTip.setVisibility(today0&&!finding&&workday&&db.getBoolean("tipSeen",false)
+            &&!db.getBoolean("contactsAsked",false)&&!contacts.allowed()?View.VISIBLE:View.GONE);
         if(overview) {renderDay();return;}
         if(page>=3)return;
         updateSchedule();
@@ -2173,7 +2262,11 @@ public class Journal extends Activity {
             middle.addView(who);
             String info=missing?statusText(p):"";
             boolean problem=status.equals("failed")||status.equals("partial");
-            if(page==1) info=String.join("  ·  ",p.numbers());
+            if(page==1) {
+                List<String> lines=new ArrayList<>();
+                for(String n:p.numbers()) lines.add(contacts.name(n).isEmpty()?n:contacts.name(n));
+                info=String.join("\n",lines);
+            }
             else if(info.isEmpty()) info=missing?"SMS ещё не отправлено":late(p)?"Опоздал на урок "+lesson:"";
             if(!info.isEmpty()) gap(middle,2);
             if(!info.isEmpty()) middle.addView(label(info,13,problem?RED:status.equals("sent")&&page!=1?GREEN:MUTED,problem));
@@ -2183,11 +2276,9 @@ public class Journal extends Activity {
             grow(row,middle);
             gap(row,8);
             if(page==1) {
-                TextView edit=button("Править",TINT,BLUE,()->form(p));
-                edit.setTextSize(14);
-                pad(edit,12,4);
-                edit.setMinHeight(dp(40));
-                row.addView(edit);
+                row.addView(iconButton(R.drawable.phone,"Позвонить родителям: "+p.name,MINT,GREEN,()->call(p)),dp(44),dp(44));
+                gap(row,6);
+                row.addView(iconButton(R.drawable.edit,"Править: "+p.name,TINT,BLUE,()->form(p)),dp(44),dp(44));
                 gap(row,4);
                 press(row,CARD,14);
                 row.setOnClickListener(v->form(p));
@@ -2216,6 +2307,11 @@ public class Journal extends Activity {
                 }
             }
             group.addView(row);
+            if(page==0&&missing) {
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
+                lp.setMargins(dp(avatars?58:8),0,dp(8),dp(10));
+                group.addView(callChip(p),lp);
+            }
         }
         String noun=total%10==1&&total%100!=11?"ученик":total%10>=2&&total%10<=4&&(total%100<12||total%100>14)?"ученика":"учеников";
         classLine.setText(this.group.isEmpty()?"Нет классов":this.group+" · "+(total-away)+" из "+total);
@@ -2258,6 +2354,7 @@ public class Journal extends Activity {
         if(!found) group="";
         rebuildTabs();
         db.edit().putString("pupils",data.toString()).putString("group",group).apply();
+        contacts.load(this::contactsChanged);
         render();
     }
 
@@ -2352,6 +2449,17 @@ public class Journal extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
+        if(code==45) {
+            if(contacts.allowed()) contacts.load(this::contactsChanged);
+            else if(!shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS))
+                new Panel.Builder(this).icon(R.drawable.people).setTitle("Нет доступа к контактам")
+                    .setMessage("Журнал работает и без него, звонить тоже можно. Чтобы видеть имена родителей, разрешите «Контакты» в настройках приложения.")
+                    .setNegativeButton("Закрыть",null).setPositiveButton("Открыть настройки",(d,i)->{
+                        try {startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",getPackageName(),null)));}
+                        catch(RuntimeException e) {toast("Откройте настройки телефона вручную");}
+                    }).show();
+            contactsChanged();
+        }
         if(code==44) {
             openScanner();
             if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED) scanner.hint.setText("Нет доступа к камере. Выберите картинку с QR.");

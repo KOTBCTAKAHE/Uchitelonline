@@ -35,7 +35,7 @@ pupils=[[f'p{i}',name,'7А' if i<8 else '8Б',f'+9936123450{i}',''] for i,name i
 def start(**flags):
     shell('am','force-stop',APP)
     lines=[f'<string name="pupils">{escape(json.dumps(pupils,ensure_ascii=False))}</string>','<string name="group">7А</string>']
-    lines+=[f'<boolean name="{k}" value="{str(v).lower()}" />' for k,v in {'tourSeen':True,'tipSeen':True,'autoCheck':False,**flags}.items()]
+    lines+=[f'<boolean name="{k}" value="{str(v).lower()}" />' for k,v in {'tourSeen':True,'tipSeen':True,'contactsAsked':True,'autoCheck':False,**flags}.items()]
     with open('journal.xml','w',encoding='utf-8') as f:
         f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n"+'\n'.join(lines)+'\n</map>\n')
     owner=shell('stat','-c','%u:%g',f'/data/data/{APP}').strip()
@@ -181,3 +181,44 @@ time.sleep(1)
 assert ['Аманов Батыр','7А','+99361000001','+99362000001'] in [p[1:] for p in saved_people()]
 assert shell('pidof',APP).strip()
 print('QR import passed')
+
+# Имена родителей из контактов и звонок.
+def contact(name,phone):
+    shell('content','insert','--uri','content://com.android.contacts/raw_contacts','--bind','account_type:n:','--bind','account_name:n:')
+    ids=re.findall(r'_id=(\d+)',shell('content','query','--uri','content://com.android.contacts/raw_contacts','--projection','_id'))
+    raw=max(map(int,ids))
+    for mime,value in (('name',name),('phone_v2',phone)):
+        shell(f"content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:{raw} --bind mimetype:s:vnd.android.cursor.item/{mime} --bind data1:s:'{value}'")
+contact('Мама Батыра','8 61 23 45 00')
+start(contactsAsked=False)
+time.sleep(4)
+capture('contacts_tip')
+tap(next(n.get('content-desc') for n in nodes() if n.get('content-desc').startswith('Аманов Батыр: Здесь')))
+tap('Показывать')
+time.sleep(2)
+capture('contacts_permission')
+allow=[t for t in texts() if t.lower() in ('allow','разрешить')]
+assert allow,texts()
+tap(allow[0])
+time.sleep(2)
+capture('contacts_on')
+assert 'Показывать имена родителей?' not in texts()
+assert 'Мама Батыра' in texts(),texts()
+tap(next(n.get('content-desc') for n in nodes() if n.get('content-desc').startswith('Атаева Огулджан: Здесь')))
+shell('input','swipe','40','480','40','330','400')
+time.sleep(1)
+assert 'Позвонить родителям' in texts(),texts()
+tap('Классы')
+time.sleep(1)
+capture('contacts_classes')
+assert 'Мама Батыра' in texts(),texts()
+tap('Аманов Батыр')
+time.sleep(1)
+capture('contacts_profile')
+assert '+99361234500' in texts() and 'Мама Батыра' in texts(),texts()
+tap('Позвонить: Мама Батыра · +99361234500')
+time.sleep(3)
+capture('dialer')
+focus=shell('dumpsys','activity','activities')
+assert re.search(r'(ResumedActivity|mFocusedApp).*dialer',focus),re.findall(r'.*ResumedActivity.*',focus)
+print('Contacts and call passed')
