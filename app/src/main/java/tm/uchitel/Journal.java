@@ -260,12 +260,15 @@ public class Journal extends Activity {
             INK=0xfff7ecdd; MUTED=0xffbba798; BLUE=0xfff2aaa2; PRIMARY=0xffa52c3a; TINT=0xff47201f;
             GREEN=0xffcdbcae; MINT=TILE; RED=BLUE; ROSE=TINT; AMBER=BLUE; HONEY=TINT;
         }
-        L.tm=db.getString("ui",Locale.getDefault().getLanguage().equals("tk")?"tk":"ru").equals("tk");
+        L.load(db);
+        Daily.closed(db.getString("holidays",""));
         smsLang=db.getInt("smsLang",BOTH);
         super.onCreate(state);
         if(state!=null) getWindow().setStatusBarColor(PAPER);
         getWindow().setNavigationBarColor(PAPER);
-        bars(state==null);
+        boolean fromReminder=state==null&&getIntent().getBooleanExtra(Reminder.OPEN,false)
+            &&(getIntent().getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)==0;
+        bars(state==null&&!fromReminder);
 
         group = db.getString("group","");
         if(state!=null) {
@@ -441,9 +444,11 @@ public class Journal extends Activity {
         updates=new Updates(this);
         navigate(page);
         updates.check(false);
-        if(state==null) welcome(stage);
+        Reminder.schedule(this);
+        if(state==null&&!fromReminder) welcome(stage);
+        if(fromReminder) stage.post(this::openRoll);
         // Сначала имя учителя, потом видеоинструкция. После смены языка экран создаётся заново и продолжает отсюда.
-        if(!db.contains("teacher")||!db.getBoolean(Tour.SEEN,false)) stage.postDelayed(()->{if(!isFinishing())begin();},state==null?2100:50);
+        if(!db.contains("teacher")||!db.getBoolean(Tour.SEEN,false)) stage.postDelayed(()->{if(!isFinishing())begin();},state==null&&!fromReminder?2100:50);
         search.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
             public void onTextChanged(CharSequence s,int a,int b,int c) {}
@@ -928,7 +933,7 @@ public class Journal extends Activity {
             cell.setSelected(selected);
             cell.setFocusable(true);
             cell.setContentDescription(L.t(value.format(DateTimeFormatter.ofPattern("EEEE, d MMMM",ru))));
-            cell.setEnabled(!value.isAfter(today));
+            cell.setEnabled(!value.isAfter(today)&&Daily.schoolDay(value));
             cell.setAlpha(cell.isEnabled()?1f:0.4f);
             cell.setOnClickListener(v->selectDay(value));
             days.addView(cell,width,dp(72));
@@ -996,7 +1001,7 @@ public class Journal extends Activity {
         panel.addView(labels);
         LocalDate today=LocalDate.now();
         LocalDate start=first.minusDays(first.getDayOfWeek().getValue()-1);
-        if(!Daily.schoolDay(first)) start=first.plusDays(1);
+        if(Daily.sunday(first)) start=first.plusDays(1);
         for(;!start.isAfter(first.plusMonths(1).minusDays(1));start=start.plusWeeks(1)) {
             LinearLayout row=box(false);
             for(int i=0;i<6;i++) {
@@ -1006,7 +1011,7 @@ public class Journal extends Activity {
                     chosen?BLUE:value.equals(today)?TINT:Color.TRANSPARENT,chosen?WHITE:value.equals(today)?BLUE:INK,()->{dialog.dismiss();selectDay(value);});
                 pad(cell,0,0);
                 cell.setTextSize(16);
-                cell.setEnabled(inMonth&&!value.isAfter(today));
+                cell.setEnabled(inMonth&&!value.isAfter(today)&&Daily.schoolDay(value));
                 if(!cell.isEnabled()) cell.setAlpha(.28f);
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(46),1);
                 lp.setMargins(dp(2),dp(2),dp(2),dp(2));
@@ -1066,7 +1071,7 @@ public class Journal extends Activity {
         LinearLayout group=null;
         for(Pupil p:pupils) {
             if(!p.name.toLowerCase(ru).contains(query)) continue;
-            String detail=Daily.details(p,day,key->db.getBoolean("away/"+key,false));
+            String detail=Daily.details(p,day,key->db.getBoolean("away/"+key,false),key->db.getInt("why/"+key,0));
             if(detail.isEmpty()) continue;
             if(!previous.equals(p.group)||group==null) {
                 previous=p.group;
@@ -1264,6 +1269,7 @@ public class Journal extends Activity {
             select.setOnClickListener(v->new Panel.Builder(this).icon(R.drawable.people).setTitle("Урок "+lessonNo+" · "+full[weekday-1])
                 .setSingleChoiceItems(classes,Math.max(0,Arrays.asList(classes).indexOf(db.getString(key,"Нет занятия"))),(d,i)->{
                     if(i==0) db.edit().remove(key).apply(); else db.edit().putString(key,classes[i]).apply();
+                    Reminder.schedule(this);
                     fillTimetable(body,classes,weekday,half);
                 }).show());
             row.addView(select);
@@ -1318,6 +1324,32 @@ public class Journal extends Activity {
             ()->timetable(Math.min(6,LocalDate.now().getDayOfWeek().getValue()),shift)));
         divider(work);
         work.addView(row(R.drawable.mail,"SMS · шаблоны и SIM",(smsLang==BOTH?"Русский + Türkmençe":LANGUAGES[smsLang])+" · "+simLabel(),this::smsSettings));
+        divider(work);
+        LinearLayout both=row(R.drawable.globe,"Туркменский перевод в SMS",smsLang==BOTH?"Включён: русский и туркменский в одном SMS":smsLang==TURKMEN?"Только туркменский":"Выключен: только русский",null);
+        Switch bothToggle=new Switch(this);
+        bothToggle.setChecked(smsLang!=RUSSIAN);
+        bothToggle.setContentDescription(L.t("Туркменский перевод в SMS"));
+        bothToggle.setOnCheckedChangeListener((v,on)->{
+            smsLang=on?BOTH:RUSSIAN;
+            db.edit().putInt("smsLang",smsLang).apply();
+            v.post(this::preferences);
+        });
+        both.addView(bothToggle);
+        both.setOnClickListener(v->bothToggle.toggle());
+        both.setFocusable(true);
+        work.addView(both);
+        divider(work);
+        LinearLayout remind=row(R.drawable.history,"Напоминать о перекличке","Уведомление в начале урока по расписанию",null);
+        Switch remindToggle=new Switch(this);
+        remindToggle.setChecked(db.getBoolean(Reminder.ON,false));
+        remindToggle.setContentDescription(L.t("Напоминать о перекличке"));
+        remindToggle.setOnCheckedChangeListener((v,on)->v.post(()->remind(on)));
+        remind.addView(remindToggle);
+        remind.setOnClickListener(v->remindToggle.toggle());
+        remind.setFocusable(true);
+        work.addView(remind);
+        divider(work);
+        work.addView(row(R.drawable.calendar,"Праздники и каникулы","В эти дни журнал показывает выходной",this::holidays));
         divider(work);
         boolean named=contacts.allowed();
         work.addView(row(R.drawable.phone,"Имена родителей из контактов",named?"Включены · найдено: "+contacts.names.size():"Выключены · нажмите, чтобы включить",named?null:this::askContacts));
@@ -1429,7 +1461,7 @@ public class Journal extends Activity {
             .setPositiveButton("Понятно",null).show();
     }
     Book.Summary summary(Pupil p,java.time.YearMonth month) {
-        return new Book.Summary(p,month,key->db.getBoolean(key,false));
+        return new Book.Summary(p,month,key->db.getBoolean(key,false),key->db.getInt("why/"+key,0));
     }
     // ---------- Родители: имя из контактов и звонок ----------
     final Contacts contacts=new Contacts(this);
@@ -1599,7 +1631,7 @@ public class Journal extends Activity {
         ArrayList<Book.Summary> data=new ArrayList<>();
         for(Pupil p:pupils) if(reportGroup.isEmpty()||reportGroup.equals(p.group)) data.add(summary(p,monthShown));
         data.sort(Comparator.comparingInt((Book.Summary s)->s.days).thenComparingInt(s->s.lessons).reversed());
-        StringBuilder csv=new StringBuilder(L.t("\ufeffМесяц;Класс;Ученик;Даты с пропусками;Полные дни;Отдельные уроки;Опоздания\r\n"));
+        StringBuilder csv=new StringBuilder(L.t("\ufeffМесяц;Класс;Ученик;Даты с пропусками;Полные дни;Отдельные уроки;Опоздания;По уважительной\r\n"));
         int[] totals=new int[4];
         for(Book.Summary s:data){totals[0]+=s.days;totals[1]+=s.full;totals[2]+=s.lessons;totals[3]+=s.late;}
         if(data.isEmpty()) {
@@ -1628,7 +1660,7 @@ public class Journal extends Activity {
         boolean first=true;
         for(Book.Summary s:data) {
             Pupil p=s.pupil;
-            csv.append(monthShown+";"+p.group+";"+Book.csv(p.name)+";"+s.days+";"+s.full+";"+s.lessons+";"+s.late+"\r\n");
+            csv.append(monthShown+";"+p.group+";"+Book.csv(p.name)+";"+s.days+";"+s.full+";"+s.lessons+";"+s.late+";"+s.excused+"\r\n");
             if(!first) divider(box);
             first=false;
             LinearLayout row=box(false);
@@ -1698,11 +1730,12 @@ public class Journal extends Activity {
         if(serviceTaps<7) return;
         serviceTaps=0;
         new Panel.Builder(this).icon(R.drawable.gear).setTitle("Для разработчика")
-            .setItems(new String[]{"Вставить текст","Сканировать QR","Импорт классов из JSON","Сохранить пример файла"},(d,i)->{
+            .setItems(new String[]{"Вставить текст","Сканировать QR","Показать QR класса","Импорт классов из JSON","Сохранить пример файла"},(d,i)->{
                 if(i==0) {pasteClasses();return;}
                 if(i==1) {scanClasses();return;}
+                if(i==2) {chooseQr();return;}
                 try {
-                    if(i==2) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    if(i==3) startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"application/json","text/plain","application/octet-stream"}),85);
                     else startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                         .setType("application/json").putExtra(Intent.EXTRA_TITLE,"uchitel-class.json"),86);
@@ -1714,6 +1747,38 @@ public class Journal extends Activity {
             out.write(ClassFile.sample().getBytes(java.nio.charset.StandardCharsets.UTF_8));
             toast("Пример сохранён");
         } catch(Exception e) {toast("Не удалось записать файл");}
+    }
+    void chooseQr() {
+        String[] groups=pupils.stream().map(p->p.group).distinct().toArray(String[]::new);
+        if(groups.length==0) {toast("В журнале нет учеников");return;}
+        if(groups.length==1) {showQr(ClassFile.export(groups[0],pupils),0,groups[0]);return;}
+        new Panel.Builder(this).icon(R.drawable.people).setTitle("QR какого класса?")
+            .setItems(groups,(d,i)->showQr(ClassFile.export(groups[i],pupils),0,groups[i])).setNegativeButton("Отмена",null).show();
+    }
+    void showQr(List<String> parts,int index,String name) {
+        int size=Math.min(getResources().getDisplayMetrics().widthPixels-dp(56),dp(440));
+        Bitmap code;
+        try {code=Scanner.encode(parts.get(index),size);}
+        catch(com.google.zxing.WriterException e) {toast("Не удалось создать QR");return;}
+        LinearLayout body=box(true);
+        body.setGravity(Gravity.CENTER_HORIZONTAL);
+        pad(body,14,4);
+        ImageView picture=new ImageView(this);
+        picture.setImageBitmap(code);
+        picture.setContentDescription("QR "+name);
+        body.addView(picture,size,size);
+        gap(body,10);
+        TextView note=label("На другом телефоне: меню разработчика → «Сканировать QR»."+(parts.size()>1?" Отсканируйте все части по очереди.":"")+
+            " В коде имена и телефоны, не выкладывайте его в общие чаты.",14,MUTED,false);
+        note.setLineSpacing(dp(2),1);
+        note.setGravity(Gravity.CENTER);
+        body.addView(note);
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(body);
+        Panel.Builder panel=new Panel.Builder(this).icon(R.drawable.people).setTitle(name+(parts.size()>1?" · часть "+(index+1)+" из "+parts.size():""))
+            .setView(viewport).setPositiveButton("Готово",null);
+        if(parts.size()>1) panel.setNegativeButton("Другая часть",(d,i)->showQr(parts,(index+1)%parts.size(),name));
+        panel.show();
     }
     void pasteClasses() {
         LinearLayout body=box(true);
@@ -1860,6 +1925,7 @@ public class Journal extends Activity {
                 } catch(JSONException e) {toast("Копия повреждена");return;}
                 if(!edit.commit()) {toast("Не удалось восстановить");return;}
                 toast("Журнал восстановлен");
+                Reminder.schedule(this);
                 recreate();
             }).show();
     }
@@ -1872,17 +1938,26 @@ public class Journal extends Activity {
     }
 
     // ---------- Отметки ----------
-    final Map<String,Boolean> before=new LinkedHashMap<>();
+    final Map<String,Object> before=new LinkedHashMap<>();
     ImageView undo;
     LinearLayout shortcuts;
     void change(SharedPreferences.Editor edit,String key,boolean value) {
         before.putIfAbsent(key,db.getBoolean(key,false));
         if(value) edit.putBoolean(key,true); else edit.remove(key);
     }
+    void why(SharedPreferences.Editor edit,String event,int code) {
+        String key="why/"+event;
+        before.putIfAbsent(key,db.getInt(key,0));
+        if(code>0) edit.putInt(key,code); else edit.remove(key);
+    }
     void undoChange() {
         if(before.isEmpty()) return;
         SharedPreferences.Editor edit=db.edit();
-        before.forEach((key,value)->{if(value)edit.putBoolean(key,true);else edit.remove(key);});
+        before.forEach((key,value)->{
+            if(Boolean.TRUE.equals(value)) edit.putBoolean(key,true);
+            else if(value instanceof Integer&&(int)value>0) edit.putInt(key,(int)value);
+            else edit.remove(key);
+        });
         before.clear();
         edit.apply();
         render();
@@ -1893,17 +1968,249 @@ public class Journal extends Activity {
     void changeMark(SharedPreferences.Editor edit,Pupil p,int mode,int from) {
         String full="away/"+p.event(day,shift,0);
         boolean whole=db.getBoolean(full,false);
+        // Если ученик пришёл посреди дня, причина остаётся у пропущенных уроков.
+        int code=db.getInt("why/"+p.event(day,shift,0),0);
+        if(whole&&code>0) endLeave(edit,p);
         change(edit,full,mode==1);
+        why(edit,p.event(day,shift,0),0);
         for(int n=1;n<=6;n++) {
             String id=p.event(day,shift,n);
             if(mode==1 || mode==4 || mode==5) {
                 change(edit,"away/"+id, mode==4 && n<from);
                 change(edit,"late/"+id,mode==4 && n==from);
+                why(edit,id,mode==4&&n<from?code:0);
             } else if(n==lesson) {
                 change(edit,"away/"+id,mode==2);
                 change(edit,"late/"+id,mode==3);
-            } else if(whole) change(edit,"away/"+id,true);
+                why(edit,id,0);
+            } else if(whole) {
+                change(edit,"away/"+id,true);
+                why(edit,id,code);
+            }
         }
+    }
+    int excuse(Pupil p) {
+        int r=reason(p);
+        return r<0?0:db.getInt("why/"+p.event(day,shift,r),0);
+    }
+    boolean onLeave(Pupil p,LocalDate d) {
+        return db.getBoolean("away/"+p.event(d,shift,0),false)&&db.getInt("why/"+p.event(d,shift,0),0)>0;
+    }
+    /** Последний день подряд с уважительной причиной, начиная с выбранного. */
+    LocalDate leaveEnd(Pupil p) {
+        LocalDate last=day;
+        for(int i=1;i<=120;i++) {
+            LocalDate d=day.plusDays(i);
+            if(!Daily.schoolDay(d)) continue;
+            if(!onLeave(p,d)) break;
+            last=d;
+        }
+        return last;
+    }
+    /** Пришёл раньше: снимаем оставшиеся дни. Прошлые дни из «Истории» так не трогаем. */
+    void endLeave(SharedPreferences.Editor edit,Pupil p) {
+        if(day.isBefore(LocalDate.now())) return;
+        LocalDate last=leaveEnd(p);
+        for(LocalDate d=day.plusDays(1);!d.isAfter(last);d=d.plusDays(1)) {
+            change(edit,"away/"+p.event(d,shift,0),false);
+            why(edit,p.event(d,shift,0),0);
+        }
+    }
+    String until(LocalDate d) { return "до "+d.format(DateTimeFormatter.ofPattern("d MMMM",ru)); }
+    String excuseText(Pupil p) {
+        int code=excuse(p);
+        if(code==0) return "";
+        LocalDate last=reason(p)==0?leaveEnd(p):day;
+        String name=Daily.reason(code);
+        return name.substring(0,1).toUpperCase(ru)+name.substring(1)+(last.isAfter(day)?" · "+until(last):"");
+    }
+    void excusePanel(Pupil p) {
+        LocalDate scopeDay=day;
+        int scopeShift=shift;
+        int[] code={Math.max(1,excuse(p))};
+        LocalDate[] last={excuse(p)>0&&reason(p)==0?leaveEnd(p):day};
+        LinearLayout body=box(true);
+        pad(body,18,4);
+        RadioGroup reasons=new RadioGroup(this);
+        for(int i=1;i<Daily.REASONS.length;i++) {
+            RadioButton b=new RadioButton(this);
+            b.setId(View.generateViewId());
+            b.setText(L.t(Daily.REASONS[i].substring(0,1).toUpperCase(ru)+Daily.REASONS[i].substring(1)));
+            b.setTextSize(16);
+            b.setMinHeight(dp(46));
+            b.setTextColor(INK);
+            b.setButtonTintList(ColorStateList.valueOf(BLUE));
+            b.setPadding(dp(8),0,0,0);
+            reasons.addView(b);
+            if(i==code[0]) reasons.check(b.getId());
+        }
+        reasons.setOnCheckedChangeListener((v,id)->code[0]=v.indexOfChild(v.findViewById(id))+1);
+        body.addView(reasons);
+        gap(body,10);
+        body.addView(label("До какого дня включительно?",14,MUTED,true));
+        gap(body,6);
+        TextView chosen=title("",20);
+        Runnable show=()->chosen.setText(last[0].equals(LocalDate.now())?"Сегодня":until(last[0]));
+        LinearLayout quick=box(false);
+        String[] names={"Сегодня","3 дня","Неделя","Дата…"};
+        int[] add={0,2,6};
+        for(int i=0;i<names.length;i++) {
+            int index=i;
+            TextView b=button(names[i],TILE,INK,()->{
+                if(index<3) {last[0]=scopeDay.plusDays(add[index]);show.run();}
+                else pickDate(last[0],scopeDay,scopeDay.plusDays(120),d->{last[0]=d;show.run();});
+            });
+            b.setTextSize(14);
+            single(b,46);
+            pad(b,4,6);
+            if(i>0) gap(quick,6);
+            quick.addView(b,new LinearLayout.LayoutParams(-2,-2,1));
+        }
+        show.run();
+        body.addView(chosen);
+        gap(body,8);
+        body.addView(quick);
+        gap(body,10);
+        TextView note=label("SMS родителям не отправится. Если ученик придёт раньше, отметьте «Здесь» — остальные дни снимутся сами.",14,MUTED,false);
+        note.setLineSpacing(dp(2),1);
+        body.addView(note);
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(body);
+        sheet=new Panel.Builder(this).icon(R.drawable.calendar).setTitle(p.name).setView(viewport)
+            .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,i)->{
+                if(syncLesson()||!day.equals(scopeDay)||shift!=scopeShift||!Daily.schoolDay(day)) {render();toast("Проверьте выбранный урок");return;}
+                before.clear();
+                SharedPreferences.Editor edit=db.edit();
+                changeMark(edit,p,1,0);
+                for(LocalDate x=day;!x.isAfter(last[0]);x=x.plusDays(1)) if(Daily.schoolDay(x)) {
+                    change(edit,"away/"+p.event(x,shift,0),true);
+                    why(edit,p.event(x,shift,0),code[0]);
+                }
+                edit.apply();
+                pulse=p.id;
+                render();
+                pulse=null;
+                snack(shortName(p)+" — "+Daily.reason(code[0])+(last[0].isAfter(day)?" · "+until(last[0]):""),this::undoChange);
+            }).show();
+    }
+    void pickDate(LocalDate at,LocalDate min,LocalDate max,java.util.function.Consumer<LocalDate> done) {
+        DatePickerDialog dialog=new DatePickerDialog(this,dark?R.style.CarpetPanelDark:R.style.CarpetPanel,
+            (v,y,m,d)->done.accept(LocalDate.of(y,m+1,d)),at.getYear(),at.getMonthValue()-1,at.getDayOfMonth());
+        java.time.ZoneId zone=java.time.ZoneId.systemDefault();
+        dialog.getDatePicker().setFirstDayOfWeek(Calendar.MONDAY);
+        dialog.getDatePicker().setMinDate(min.atStartOfDay(zone).toInstant().toEpochMilli());
+        dialog.getDatePicker().setMaxDate(max.atTime(12,0).atZone(zone).toInstant().toEpochMilli());
+        dialog.show();
+    }
+    // ---------- Праздники и каникулы ----------
+    void holidays() {
+        LinearLayout body=box(true);
+        pad(body,18,4);
+        ScrollView viewport=new ScrollView(this);
+        viewport.addView(body);
+        fillHolidays(body);
+        new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Праздники и каникулы").setView(viewport)
+            .setNegativeButton("Закрыть",null).setPositiveButton("Добавить",(d,i)->addHoliday()).show();
+    }
+    String span(LocalDate[] r) {
+        DateTimeFormatter f=DateTimeFormatter.ofPattern("d MMMM",ru);
+        return r[0].equals(r[1])?r[0].format(f):r[0].format(f)+" – "+r[1].format(f);
+    }
+    void saveHolidays(List<LocalDate[]> list) {
+        StringBuilder text=new StringBuilder();
+        for(LocalDate[] r:list) text.append(text.length()==0?"":";").append(r[0]).append('~').append(r[1]);
+        db.edit().putString("holidays",text.toString()).apply();
+        Daily.closed(text.toString());
+        Reminder.schedule(this);
+        paintedDay=null;
+        render();
+        if(page==4&&!subPage) preferences();
+    }
+    void fillHolidays(LinearLayout body) {
+        body.removeAllViews();
+        TextView hint=label("В эти дни не ставятся отметки и не приходят напоминания.",14,MUTED,false);
+        body.addView(hint);
+        gap(body,8);
+        List<LocalDate[]> list=Daily.ranges(db.getString("holidays",""));
+        if(list.isEmpty()) body.addView(label("Пока ничего не добавлено.",16,INK,false));
+        for(int i=0;i<list.size();i++) {
+            int index=i;
+            LocalDate[] r=list.get(i);
+            LinearLayout line=box(false);
+            LinearLayout text=box(true);
+            text.addView(label(span(r),17,INK,true));
+            text.addView(label(r[1].getYear()+" · Дней: "+(r[1].toEpochDay()-r[0].toEpochDay()+1),13,MUTED,false));
+            grow(line,text);
+            line.addView(iconButton(R.drawable.trash,"Удалить дни",Color.TRANSPARENT,BLUE,()->{
+                List<LocalDate[]> rest=Daily.ranges(db.getString("holidays",""));
+                rest.remove(index);
+                saveHolidays(rest);
+                fillHolidays(body);
+            }),dp(48),dp(52));
+            body.addView(line);
+        }
+    }
+    void addHoliday() {
+        LocalDate today=LocalDate.now();
+        LocalDate[] r={today,today};
+        LinearLayout body=box(true);
+        pad(body,18,4);
+        TextView[] fields=new TextView[2];
+        DateTimeFormatter f=DateTimeFormatter.ofPattern("d MMMM",ru);
+        for(int i=0;i<2;i++) {
+            int index=i;
+            body.addView(label(i==0?"Первый день":"Последний день",14,MUTED,true));
+            gap(body,6);
+            fields[i]=button(today.format(f),TILE,INK,()->pickDate(r[index],today.minusDays(366),today.plusDays(500),d->{
+                r[index]=d;
+                if(index==0&&r[1].isBefore(d)) r[1]=d;
+                fields[0].setText(r[0].format(f));
+                fields[1].setText(r[1].format(f));
+            }));
+            fields[i].setTextSize(18);
+            body.addView(fields[i],-1,dp(56));
+            gap(body,12);
+        }
+        Panel panel=new Panel.Builder(this).icon(R.drawable.calendar).setTitle("Добавить дни").setView(body)
+            .setNegativeButton("Отмена",null).setPositiveButton("Сохранить",null).show();
+        panel.getButton(-1).setOnClickListener(v->{
+            if(r[1].isBefore(r[0])) {toast("Последний день раньше первого");return;}
+            List<LocalDate[]> list=Daily.ranges(db.getString("holidays",""));
+            list.add(r);
+            saveHolidays(list);
+            panel.dismiss();
+            holidays();
+        });
+    }
+    // ---------- Напоминание о перекличке ----------
+    void remind(boolean on) {
+        if(on&&db.getAll().keySet().stream().noneMatch(k->k.startsWith("plan/"))) {
+            toast("Сначала заполните расписание классов");
+            preferences();
+            timetable(Math.min(6,LocalDate.now().getDayOfWeek().getValue()),shift);
+            return;
+        }
+        if(on&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},46);
+            return;
+        }
+        db.edit().putBoolean(Reminder.ON,on).apply();
+        Reminder.schedule(this);
+        preferences();
+    }
+    /** Нажали на уведомление: сразу открываем перекличку текущего урока. */
+    void openRoll() {
+        if(!db.contains("teacher")||(tour!=null&&tour.showing())||(setup!=null&&setup.showing())) return;
+        if(rolling!=null&&rolling.showing()) return;
+        automatic=true;
+        day=LocalDate.now();
+        navigate(0);
+        if(pupils.isEmpty()||!Daily.schoolDay(day)) return;
+        rollCall();
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if(intent.getBooleanExtra(Reminder.OPEN,false)&&stage!=null) stage.post(this::openRoll);
     }
     /** Кнопка статуса пружинит на той строке, которую только что отметили. */
     String pulse;
@@ -1945,23 +2252,24 @@ public class Journal extends Activity {
         if(!Daily.schoolDay(day)||syncLesson()){render();return;}
         String scope=day+"/"+shift+"/"+lesson+"/"+group;
         new Panel.Builder(this).icon(R.drawable.tick).setTitle("Все присутствуют?")
-          .setMessage(group+" · урок "+lesson+". Снять пропуски на этом уроке у всего класса? Отметки об опоздании сохранятся.")
+          .setMessage(group+" · урок "+lesson+". Снять пропуски на этом уроке у всего класса? Опоздания и уважительные причины сохранятся.")
           .setPositiveButton("Да, все на месте",(d,i)->{
               if(syncLesson()||!scope.equals(day+"/"+shift+"/"+lesson+"/"+group)){render();return;}
               before.clear();
               SharedPreferences.Editor edit=db.edit();
-              for(Pupil p:pupils) if(p.group.equals(group)&&absent(p)) changeMark(edit,p,0,0);
+              for(Pupil p:pupils) if(p.group.equals(group)&&absent(p)&&excuse(p)==0) changeMark(edit,p,0,0);
               edit.apply(); render();
               snack("Все присутствуют",before.isEmpty()?null:this::undoChange);
           }).setNegativeButton("Отмена",null).show();
     }
     void markAttendance(Pupil p) {
-        String[] choices={"Здесь","Нет в школе • вся смена","Нет на уроке № "+lesson,"Опоздал на этот урок","Пришёл с урока…","Снять все отметки за смену","Карточка ученика"};
-        int current=reason(p)==0?1:absent(p)?2:late(p)?3:0;
+        String[] choices={"Здесь","Нет в школе • вся смена","Нет на уроке № "+lesson,"Опоздал на этот урок","Пришёл с урока…","Уважительная причина…","Снять все отметки за смену","Карточка ученика"};
+        int current=excuse(p)>0?5:reason(p)==0?1:absent(p)?2:late(p)?3:0;
         sheet=new Panel.Builder(this).icon(R.drawable.attendance).setTitle(p.name+" · "+group)
             .setSingleChoiceItems(choices,current,(d,i)->{
-                if(i==6){profile(p);return;}
-                if(i==5){mark(p,5,0);return;}
+                if(i==7){profile(p);return;}
+                if(i==6){mark(p,5,0);return;}
+                if(i==5){excusePanel(p);return;}
                 if(i==4) {
                     String[] starts=new String[6];
                     for(int n=1;n<=6;n++) starts[n-1]="С "+n+"-го урока";
@@ -2078,7 +2386,7 @@ public class Journal extends Activity {
         Map<String,Book.Packet> out=new LinkedHashMap<>();
         if(!day.equals(LocalDate.now())||!Daily.schoolDay(day)) return new ArrayList<>();
         for(Pupil p:pupils) {
-            if((!all&&!group.equals(p.group))||!absent(p)) continue;
+            if((!all&&!group.equals(p.group))||!absent(p)||excuse(p)>0) continue;
             for(String number:p.numbers()) Book.include(out,number,
                 Book.dest(p,number,day,shift,reason(p)),message(p),recipientState(p,number),retry);
         }
@@ -2259,7 +2567,8 @@ public class Journal extends Activity {
             who.setMaxLines(2);
             who.setEllipsize(TextUtils.TruncateAt.END);
             middle.addView(who);
-            String info=missing?statusText(p):"";
+            boolean excused=missing&&excuse(p)>0;
+            String info=excused?excuseText(p):missing?statusText(p):"";
             boolean problem=status.equals("failed")||status.equals("partial");
             if(page==1) {
                 List<String> lines=new ArrayList<>();
@@ -2283,8 +2592,8 @@ public class Journal extends Activity {
             } else {
                 boolean school=reason(p)==0, isLate=late(p);
                 String title=!schoolDay?"Выходной":isLate&&!missing?"Опоздал":!missing?"Здесь":school?"Нет в школе":"Нет на уроке";
-                int bg=!missing?(isLate?TINT:MINT):school?PRIMARY:TINT;
-                int fg=!missing?(isLate?BLUE:GREEN):school?WHITE:BLUE;
+                int bg=!missing?(isLate?TINT:MINT):school&&!excused?PRIMARY:TINT;
+                int fg=!missing?(isLate?BLUE:GREEN):school&&!excused?WHITE:BLUE;
                 TextView mark=button(title,bg,fg,()->quick(p));
                 mark.setTextSize(14);
                 mark.setMinWidth(dp(88));
@@ -2442,6 +2751,11 @@ public class Journal extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results) {
         super.onRequestPermissionsResult(code,permissions,results);
+        if(code==46) {
+            boolean granted=results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED;
+            if(granted) remind(true);
+            else {toast("Разрешите уведомления в настройках телефона");if(page==4&&!subPage) preferences();}
+        }
         if(code==45) {
             if(contacts.allowed()) contacts.load(this::contactsChanged);
             else if(!shouldShowRequestPermissionRationale(Manifest.permission.READ_CONTACTS))

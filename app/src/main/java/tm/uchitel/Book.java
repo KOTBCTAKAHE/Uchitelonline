@@ -2,7 +2,7 @@ package tm.uchitel;
 
 import java.time.*;
 import java.util.*;
-import java.util.function.Predicate;
+import java.util.function.*;
 
 final class Book {
     static String slot(int weekday,int shift,int lesson) {
@@ -26,18 +26,21 @@ final class Book {
     }
     static final class Summary {
         final Pupil pupil;
-        int full,lessons,late,days;
+        int full,lessons,late,days,excused;
         final List<String> details=new ArrayList<>();
-        Summary(Pupil p,YearMonth month,Predicate<String> flag) {
+        Summary(Pupil p,YearMonth month,Predicate<String> flag) { this(p,month,flag,k->0); }
+        Summary(Pupil p,YearMonth month,Predicate<String> flag,ToIntFunction<String> why) {
             pupil=p;
             for(int d=1;d<=month.lengthOfMonth();d++) {
                 LocalDate date=month.atDay(d);
                 if(!Daily.schoolDay(date)||date.isAfter(LocalDate.now())) continue;
-                boolean missing=false, whole=false;
+                boolean missing=false, whole=false, excuse=false;
                 for(int s=1;s<=2;s++) {
                     if(flag.test("away/"+p.event(date,s,0))) {
                         missing=true; whole=true;
-                        details.add(d+" число · "+s+" смена · весь день");
+                        String reason=Daily.reason(why.applyAsInt(p.event(date,s,0)));
+                        if(!reason.isEmpty()) excuse=true;
+                        details.add(d+" число · "+s+" смена · весь день"+(reason.isEmpty()?"":" · "+reason));
                         continue;
                     }
                     List<String> missed=new ArrayList<>();
@@ -54,9 +57,10 @@ final class Book {
                 }
                 if(missing) days++;
                 if(whole) full++;
+                if(excuse) excused++;
             }
         }
-        String line(){return "Дней целиком: "+full+"  ·  Отдельных уроков: "+lessons+"  ·  Опозданий: "+late;}
+        String line(){return "Дней целиком: "+full+"  ·  Отдельных уроков: "+lessons+"  ·  Опозданий: "+late+(excused>0?"  ·  По уважительной: "+excused:"");}
     }
     static String csv(String input) {
         String safe=input.trim().matches("(?s)^[=+@-].*")?"'"+input:input;

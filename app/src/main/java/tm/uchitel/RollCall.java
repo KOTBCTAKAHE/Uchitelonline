@@ -87,7 +87,7 @@ final class RollCall {
         a.gap(middle,10);
         int reason=a.reason(p);
         boolean late=a.late(p);
-        TextView now=a.label(reason==0?"Сейчас: нет в школе":reason>0?"Сейчас: нет на уроке":late?"Сейчас: опоздал":"",15,
+        TextView now=a.label(a.excuse(p)>0?a.excuseText(p):reason==0?"Сейчас: нет в школе":reason>0?"Сейчас: нет на уроке":late?"Сейчас: опоздал":"",15,
             reason==0?a.RED:reason>0?a.AMBER:a.BLUE,true);
         now.setGravity(Gravity.CENTER);
         middle.addView(now,-1,-2);

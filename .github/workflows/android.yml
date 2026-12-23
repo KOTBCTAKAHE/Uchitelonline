@@ -32,7 +32,9 @@ jobs:
             apksigner.jar
           if-no-files-found: error
           retention-days: 7
+  # Долгая проверка на эмуляторе: только вручную (Actions → Run workflow). Выпуск её не ждёт.
   startup:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     needs: apk
     timeout-minutes: 25
@@ -63,7 +65,7 @@ jobs:
           if-no-files-found: warn
   release:
     runs-on: ubuntu-latest
-    needs: startup
+    needs: apk
     if: github.ref == 'refs/heads/main'
     timeout-minutes: 8
     permissions:

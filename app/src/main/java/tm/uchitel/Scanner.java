@@ -157,6 +157,16 @@ final class Scanner implements TextureView.SurfaceTextureListener {
         Handler w=worker;
         if(w!=null) w.postDelayed(this::next,1200);
     }
+    static Bitmap encode(String text,int size) throws WriterException {
+        Map<EncodeHintType,Object> hints=new EnumMap<>(EncodeHintType.class);
+        hints.put(EncodeHintType.CHARACTER_SET,"UTF-8");
+        hints.put(EncodeHintType.ERROR_CORRECTION,com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L);
+        BitMatrix m=new com.google.zxing.qrcode.QRCodeWriter().encode(text,BarcodeFormat.QR_CODE,size,size,hints);
+        int w=m.getWidth(), h=m.getHeight();
+        int[] pixels=new int[w*h];
+        for(int y=0;y<h;y++) for(int x=0;x<w;x++) pixels[y*w+x]=m.get(x,y)?0xff000000:0xffffffff;
+        return Bitmap.createBitmap(pixels,w,h,Bitmap.Config.ARGB_8888);
+    }
     static String decode(LuminanceSource source) {
         Map<DecodeHintType,Object> hints=new EnumMap<>(DecodeHintType.class);
         hints.put(DecodeHintType.TRY_HARDER,true);

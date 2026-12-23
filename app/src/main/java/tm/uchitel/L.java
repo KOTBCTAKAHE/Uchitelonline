@@ -17,6 +17,9 @@ final class L {
     static final String[] MONTHS={"ýanwar","fewral","mart","aprel","maý","iýun","iýul","awgust","sentýabr","oktýabr","noýabr","dekabr"};
     private static final String[] RU={"янв","фев","мар","апр","ма","июн","июл","авг","сен","окт","ноя","дек"};
 
+    static void load(android.content.SharedPreferences db) {
+        tm=db.getString("ui",Locale.getDefault().getLanguage().equals("tk")?"tk":"ru").equals("tk");
+    }
     static String t(String s) {
         if(!tm||s==null||s.isEmpty()) return s;
         String exact=WORDS.get(s);
@@ -119,7 +122,7 @@ final class L {
         w("Добавьте учеников в журнал","Žurnala okuwçy goşuň","Сохранить отчёт CSV","CSV hasabatyny sakla","Нет приложения для сохранения файла","Faýly saklamak üçin programma ýok","Чаще всех пропускают","Köp sypdyrýanlar",
           "Сначала ученики с наибольшим числом дней с пропусками. Целый день и отдельные уроки считаются раздельно. Нажмите на ученика для подробностей.",
           "Ilki iň köp gün sypdyran okuwçylar. Doly gün we aýry sapaklar aýratyn hasaplanýar. Jikme-jik görmek üçin okuwçynyň üstüne basyň.",
-          "\ufeffМесяц;Класс;Ученик;Даты с пропусками;Полные дни;Отдельные уроки;Опоздания\r\n","\ufeffAý;Synp;Okuwçy;Sypdyrylan günler;Doly günler;Aýry sapaklar;Gijä galmalar\r\n",
+          "\ufeffМесяц;Класс;Ученик;Даты с пропусками;Полные дни;Отдельные уроки;Опоздания;По уважительной\r\n","\ufeffAý;Synp;Okuwçy;Sypdyrylan günler;Doly günler;Aýry sapaklar;Gijä galmalar;Esasly sebäpli\r\n",
           "Копия сохранена","Nusga ýatda saklandy","В файле имена учеников и телефоны родителей. Храните его в надёжном месте и не пересылайте посторонним.\n\nЧтобы восстановить: Настройки → «Восстановить из копии».",
           "Faýlda okuwçylaryň atlary we ene-atalaryň telefonlary bar. Ony ygtybarly ýerde saklaň we keseki adamlara ugratmaň.\n\nDikeltmek üçin: Sazlamalar → «Nusgadan dikelt».",
           "Не удалось сохранить копию","Nusgany saklap bolmady","Нет приложения для выбора файла","Faýl saýlamak üçin programma ýok","Это не копия журнала «Учитель онлайн»","Bu «Mugallym onlaýn» žurnalynyň nusgasy däl",
@@ -196,6 +199,7 @@ final class L {
         r("(.*) класс, на месте (\\d+) из (\\d+)",m->m.group(1)+" synp, "+m.group(3)+" okuwçydan "+m.group(2)+" bar");
         r("(✓ )?Нет · (\\d+)",m->(m.group(1)==null?"":"✓ ")+"Ýok · "+m.group(2));
         r("(.*) — (здесь|нет в школе|отметки сняты|нет на уроке \\d+|опоздал на урок \\d+|пришёл с \\d+-го урока)",m->t(m.group(1))+" — "+t(m.group(2)));
+        r("(.*) — ((?:болезнь|семейные обстоятельства|соревнования или мероприятие|родители предупредили|другая уважительная причина)(?: · до \\d+ [а-я]+)?)",m->m.group(1)+" — "+t(m.group(2)));
         r("(\\d+) (ученик|ученика|учеников) в классе\\. Проверьте написание имени\\.",m->"Synpda "+m.group(1)+" okuwçy bar. Adyň ýazylyşyny barlaň.");
         r("(\\d+) ([а-я]{2,8})\\.?",m->{String x=month(m.group(2));return x==null?null:nth(m.group(1))+" "+x;});
         r("([а-я]+), (\\d+) ([а-я]+)",m->{String x=month(m.group(3));return x==null?null:nth(m.group(2))+" "+x+", "+t(m.group(1));});
@@ -206,7 +210,19 @@ final class L {
         r("найдено: (\\d+)",m->"tapyldy: "+m.group(1));
         r("(\\d+) число",m->nth(m.group(1))+" güni");
         r("(\\d) смена",m->nth(m.group(1))+" çalşyk");
-        w("весь день","tutuş gün");
+        w("весь день","tutuş gün","болезнь","keselçilik","семейные обстоятельства","maşgala ýagdaýy","соревнования или мероприятие","ýaryş ýa-da çäre","родители предупредили","ene-atasy habar berdi","другая уважительная причина","başga esasly sebäp",
+          "Болезнь","Keselçilik","Семейные обстоятельства","Maşgala ýagdaýy","Соревнования или мероприятие","Ýaryş ýa-da çäre","Родители предупредили","Ene-atasy habar berdi","Другая уважительная причина","Başga esasly sebäp",
+          "Уважительная причина…","Esasly sebäp…","Уважительная причина","Esasly sebäp","До какого дня включительно?","Haýsy güne çenli (şol gün hem)?","Сегодня","Şu gün","3 дня","3 gün","Неделя","Hepde","Дата…","Sene…",
+          "SMS родителям не отправится. Если ученик придёт раньше, отметьте «Здесь» — остальные дни снимутся сами.","Ene-atasyna SMS gitmez. Okuwçy ir gelse, «Bar» belläň — galan günler özi aýrylar.",
+          "SMS не нужно","SMS gerek däl","Праздники и каникулы","Baýramlar we dynç alyş","В эти дни журнал показывает выходной","Bu günler žurnal dynç güni görkezýär","Пока ничего не добавлено.","Entek hiç zat goşulmady.",
+          "Добавить","Goş","Добавить дни","Günleri goş","Первый день","Birinji gün","Последний день","Soňky gün","Последний день раньше первого","Soňky gün birinjiden öň","В эти дни не ставятся отметки и не приходят напоминания.","Bu günler bellik edilmeýär we ýatlatma gelmeýär.",
+          "Напоминать о перекличке","Ýoklamany ýatlat","Уведомление в начале урока по расписанию","Tertip boýunça sapagyň başynda duýduryş","Начало урока","Sapagyň başy","Нажмите, чтобы провести перекличку","Ýoklama geçirmek üçin basyň",
+          "Разрешите уведомления в настройках телефона","Telefonyň sazlamalarynda duýduryşlara rugsat beriň","Сначала заполните расписание классов","Ilki synplaryň sapak tertibini dolduryň",
+          "Туркменский перевод в SMS","SMS-de türkmençe terjime","Включён: русский и туркменский в одном SMS","Açyk: bir SMS-de rusça we türkmençe","Выключен: только русский","Öçük: diňe rusça","Только туркменский","Diňe türkmençe","Удалить дни","Günleri poz");
+        r("до (\\d+ [а-я]+)",m->t(m.group(1))+" çenli");
+        r("Дней: (\\d+)",m->"Gün: "+m.group(1));
+        r("(\\d+ [а-я]+) – (\\d+ [а-я]+)",m->t(m.group(1))+" – "+t(m.group(2)));
+        r("По уважительной: (\\d+)",m->"Esasly sebäpli: "+m.group(1));
         r("опоздание на (\\d+) урок",m->nth(m.group(1))+" sapaga gijä galdy");
         r("пропуски: (.*)",m->"sypdyrylan sapaklar: "+m.group(1));
         r("Дней целиком: (\\d+)",m->"Doly gün: "+m.group(1));
@@ -219,7 +235,7 @@ final class L {
         r("Отправляем SMS: (\\d+)\\. Статус появится у учеников\\.",m->"SMS ugradylýar: "+m.group(1)+". Ýagdaýy okuwçylaryň ýanynda görner.");
         r("(.*) класс\\. На один номер уходит одно общее сообщение\\.",m->m.group(1));
         r("урок (\\d+)\\. На один номер уходит одно общее сообщение\\.",m->nth(m.group(1))+" sapak. Bir belgä bir umumy habar gidýär.");
-        r("(.*) · урок (\\d+)\\. Снять пропуски на этом уроке у всего класса\\? Отметки об опоздании сохранятся\\.",m->m.group(1)+" · "+nth(m.group(2))+" sapak. Tutuş synp üçin bu sapagyň ýok belliklerini aýyrmalymy? Gijä galma bellikleri galar.");
+        r("(.*) · урок (\\d+)\\. Снять пропуски на этом уроке у всего класса\\? Опоздания и уважительные причины сохранятся\\.",m->m.group(1)+" · "+nth(m.group(2))+" sapak. Tutuş synp üçin bu sapagyň ýok belliklerini aýyrmalymy? Gijä galmalar we esasly sebäpler galar.");
         r("В копии учеников: (\\d+)\\..*",m->"Nusgada okuwçy: "+m.group(1)+".\n\nBu telefondaky häzirki žurnal nusgadaky maglumatlar bilen çalşylar.");
         r("Этот номер уже указан у следующих учеников:\n(.*)\nЕсли это одна семья.*",m->"Bu belgi şu okuwçylarda eýýäm bar:\n"+m.group(1)+"\nBir maşgala bolsa, olaryň SMS-leri birleşdiriler.");
         r("(.*)\nТакже удалятся отметки за все даты\\. Это нельзя отменить\\.",m->m.group(1)+"\nÄhli seneleriň bellikleri hem pozular. Muny yza alyp bolmaýar.");

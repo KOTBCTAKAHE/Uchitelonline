@@ -123,6 +123,24 @@ final class ClassFile {
         }
         return result;
     }
+    /** Текст класса для QR. Большой класс делится на части, каждая загружается отдельно. */
+    static final int PART=20;
+    static List<String> export(String group,List<Pupil> pupils) {
+        List<String> out=new ArrayList<>();
+        StringBuilder text=null;
+        int n=0;
+        for(Pupil p:pupils) {
+            if(!p.group.equals(group)) continue;
+            if(n++%PART==0) {
+                if(text!=null) out.add(text.toString());
+                text=new StringBuilder(group);
+            }
+            text.append('\n').append(p.name.replaceAll("[;|\t]"," "));
+            for(String number:p.numbers()) text.append(';').append(number.startsWith("+993")?number.substring(4):number);
+        }
+        if(text!=null) out.add(text.toString());
+        return out;
+    }
     int changes() {return added.size()+updated.size();}
 
     static String sample() {
