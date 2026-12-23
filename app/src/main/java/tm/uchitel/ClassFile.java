@@ -7,7 +7,7 @@ import org.json.*;
  * Файл со списком классов, формат uchitel-class, версия 1:
  * {"format":"uchitel-class","version":1,"classes":[{"class":"7А","pupils":[{"name":"…","phone":"…","phone2":"…"}]}]}
  * Простой текст: строка с классом, под ней «имя; телефон; второй телефон». Можно с табуляцией, как из Excel.
- * phone2 необязателен. Ученик узнаётся по имени и классу: его отметки сохраняются, меняются только телефоны.
+ * phone и phone2 необязательны. Ученик узнаётся по имени и классу: его отметки сохраняются, меняются только телефоны.
  */
 final class ClassFile {
     static final String FORMAT="uchitel-class";
@@ -34,7 +34,7 @@ final class ClassFile {
         return lookalike(p.group)+"/"+p.name.toLowerCase(Locale.ROOT).replace('ё','е');
     }
 
-    static final String CLASS="([1-9]|1[0-2])\\s*[-\"«]?\\s*[А-ЯЁа-яёA-Za-z]\\s*[\"»]?";
+    static final String CLASS="([1-9]|1[0-2])\\s*[-\"«]?\\s*\\p{L}\\s*[\"»]?";
     static final java.util.regex.Pattern
         HEADER=java.util.regex.Pattern.compile("(?:класс\\s*:?\\s*)?("+CLASS+")(?:\\s*класс)?\\s*:?",
             java.util.regex.Pattern.CASE_INSENSITIVE|java.util.regex.Pattern.UNICODE_CASE),
@@ -94,7 +94,7 @@ final class ClassFile {
             JSONObject item=classes.optJSONObject(i);
             String written=item==null?"":text(item,"class").replaceAll("[\\s\"«»-]","").toUpperCase(Locale.ROOT);
             JSONArray pupils=item==null?null:item.optJSONArray("pupils");
-            if(!written.matches("([1-9]|1[0-2])[А-ЯЁA-Z]")) {result.problems.add("Класс № "+(i+1)+": укажите, например, \"7А\"");continue;}
+            if(!written.matches("([1-9]|1[0-2])\\p{Lu}")) {result.problems.add("Класс № "+(i+1)+": укажите, например, \"7А\"");continue;}
             if(pupils==null) {result.problems.add(written+": нет списка \"pupils\"");continue;}
             String group=known.computeIfAbsent(lookalike(written),k->written);
             for(int n=0;n<pupils.length();n++) {
@@ -105,7 +105,8 @@ final class ClassFile {
                 if(!name.isEmpty()) where+=" "+name;
                 Pupil p=new Pupil(UUID.randomUUID().toString(),name,group,text(row,"phone"),text(row,"phone2"));
                 if(p.name.length()<2||p.name.length()>60) {result.problems.add(where+": имя от 2 до 60 символов");continue;}
-                if(!Pupil.numberOK(p.phone)) {result.problems.add(where+": проверьте phone");continue;}
+                if(name.matches(".*[0-9@/:].*")) {result.problems.add(where+": проверьте имя");continue;}
+                if(!p.phone.isEmpty()&&!Pupil.numberOK(p.phone)) {result.problems.add(where+": проверьте phone");continue;}
                 if(!p.second.isEmpty()&&(!Pupil.numberOK(p.second)||p.second.equals(p.phone))) {result.problems.add(where+": проверьте phone2");continue;}
                 if(!seen.add(identity(p))) {result.problems.add(where+": повторяется в файле");continue;}
                 List<Pupil> matches=existing.getOrDefault(identity(p),Collections.emptyList());
@@ -113,6 +114,7 @@ final class ClassFile {
                 result.groups.add(group);
                 if(matches.isEmpty()) {result.added.add(p);continue;}
                 Pupil old=matches.get(0);
+                if(p.phone.isEmpty()) {result.same++;continue;}
                 // Второй номер без phone2 в файле не стираем.
                 String second=p.second.isEmpty()&&!old.second.equals(p.phone)?old.second:p.second;
                 if(old.phone.equals(p.phone)&&old.second.equals(second)) result.same++;

@@ -27,8 +27,8 @@ final class Tour {
         "Короткая инструкция: как добавить учеников, отметить отсутствующих и сообщить родителям.",
         "«Классы» → «＋ Ученик». Впишите фамилию и имя, класс, букву и телефон родителя. Кнопка «Ещё» сразу откроет следующего ученика.",
         "«Настройки» → «Расписание классов». Укажите класс для каждого урока — во время урока журнал сам откроет нужный класс.",
-        "Нажмите на зелёное «Здесь» — ученик станет «Нет в школе». Нажмите ещё раз — снова «Здесь».",
-        "Кнопка «Перекличка» показывает учеников по одному. Нажимайте «Здесь» или «Нет» — следующий появится сам.",
+        "Нажмите на «Здесь» — ученик станет «Нет в школе». Нажмите ещё раз — снова «Здесь».",
+        "Кнопка «Перекличка» показывает учеников по одному. Нажимайте «Здесь» или «Нет» либо смахивайте карточку.",
         "Кнопка «⋯» рядом с учеником: пропуск одного урока, опоздание или «пришёл с урока…».",
         "После каждой отметки внизу появляется «Отменить». Нажмите — и всё вернётся как было.",
         "Когда есть отсутствующие, внизу появится «Проверить SMS». Лишние сообщения снимите галочкой и нажмите «Отправить».",
@@ -70,7 +70,7 @@ final class Tour {
         column.addView(top);
         a.gap(column,8);
         screen=new Screen();
-        screen.setContentDescription("Видеоинструкция");
+        screen.setContentDescription(L.t("Видеоинструкция"));
         screen.setOnClickListener(v->toggle());
         column.addView(screen,new LinearLayout.LayoutParams(-1,0,1));
         a.gap(column,12);
@@ -85,12 +85,12 @@ final class Tour {
         column.addView(body,-1,-2);
         a.gap(column,12);
         LinearLayout controls=a.box(false);
-        TextView back=a.button("‹",a.CARD,a.BLUE,()->go(scene-1));
+        TextView back=a.button("‹",a.TILE,a.BLUE,()->go(scene-1));
         back.setTextSize(22);
-        back.setContentDescription("Предыдущий шаг");
+        back.setContentDescription(L.t("Предыдущий шаг"));
         controls.addView(back,a.dp(56),a.dp(52));
         a.gap(controls,8);
-        play=a.button("❚❚",a.CARD,a.BLUE,this::toggle);
+        play=a.button("❚❚",a.TILE,a.BLUE,this::toggle);
         play.setTextSize(16);
         controls.addView(play,a.dp(56),a.dp(52));
         a.gap(controls,8);
@@ -119,7 +119,7 @@ final class Tour {
         title.setAlpha(0);body.setAlpha(0);
         title.animate().alpha(1).setDuration(260).start();
         body.animate().alpha(1).setStartDelay(80).setDuration(300).start();
-        screen.announceForAccessibility(TITLES[scene]+". "+TEXTS[scene]);
+        screen.announceForAccessibility(L.t(TITLES[scene])+". "+L.t(TEXTS[scene]));
         setPaused(false);
         screen.invalidate();
     }
@@ -127,7 +127,7 @@ final class Tour {
     void setPaused(boolean value) {
         paused=value;
         play.setText(paused?"▶":"❚❚");
-        play.setContentDescription(paused?"Продолжить":"Пауза");
+        play.setContentDescription(L.t(paused?"Продолжить":"Пауза"));
         screen.last=0;
         screen.invalidate();
     }
@@ -151,7 +151,7 @@ final class Tour {
             float gap=a.dp(4), w=(getWidth()-gap*(n-1))/n, h=getHeight();
             for(int i=0;i<n;i++) {
                 float x=i*(w+gap);
-                p.setColor(a.dark?0xff2c3545:0xffd9dfea);
+                p.setColor(a.LINE);
                 c.drawRoundRect(x,0,x+w,h,h/2,h/2,p);
                 float f=i<scene?1:i>scene?0:Math.min(1,time/LENGTH[scene]);
                 if(f>0) {p.setColor(a.BLUE);c.drawRoundRect(x,0,x+w*f,h,h/2,h/2,p);}
@@ -188,9 +188,9 @@ final class Tour {
             window.reset();
             window.addRoundRect(0,0,w,h,a.dp(22),a.dp(22),Path.Direction.CW);
             c.clipPath(window);
-            fill.setColor(a.dark?0xff141a24:0xffe4eaf5);
+            fill.setColor(a.TILE);
             c.drawRect(0,0,w,h,fill);
-            fill.setColor(a.dark?0xff05070b:0xff1b2030);
+            fill.setColor(a.dark?0xff000000:0xff2a1714);
             fill.setShadowLayer(a.dp(10),0,a.dp(4),0x33000000);
             c.drawRoundRect(ox-4*u,oy-4*u,ox+pw+4*u,oy+ph+4*u,15*u,15*u,fill);
             fill.clearShadowLayer();
@@ -258,6 +258,7 @@ final class Tour {
             c.drawCircle(X(x),Y(y),r*u,fill);
         }
         void text(Canvas c,String s,float x,float y,float size,int color,boolean strong,Paint.Align align) {
+            s=L.t(s);
             ink.setColor(color);
             ink.setTextSize(size*u);
             ink.setTypeface(strong?bold:Typeface.DEFAULT);
@@ -352,49 +353,39 @@ final class Tour {
         }
         void journal(Canvas c,int present,int total,String send,boolean sendOn) {
             header(c,"Журнал","Добрый день, Сельби Сапаровна");
-            rect(c,67,11.5f,12,10,4,a.CARD);
-            fill.setStyle(Paint.Style.STROKE);
+                        fill.setStyle(Paint.Style.STROKE);
             fill.setStrokeWidth(.8f*u);
             fill.setStrokeCap(Paint.Cap.ROUND);
             fill.setColor(a.BLUE);
             c.drawCircle(X(72.5f),Y(16),2*u,fill);
             c.drawLine(X(74),Y(17.5f),X(75.8f),Y(19.2f),fill);
             fill.setStyle(Paint.Style.FILL);
-            rect(c,82,11.5f,12,10,4,a.BLUE);
+            rect(c,82,11.5f,12,10,4,a.PRIMARY);
             center(c,"＋",82,11.5f,12,10,5,Color.WHITE,true);
-            fill.setShader(new LinearGradient(X(5),Y(25),X(95),Y(43),0xff3b7fee,0xff2557d6,Shader.TileMode.CLAMP));
-            c.drawRoundRect(X(5),Y(25),X(95),Y(43),5*u,5*u,fill);
-            fill.setShader(null);
-            float f=total==0?0:present/(float)total;
-            fill.setStyle(Paint.Style.STROKE);
-            fill.setStrokeWidth(1.4f*u);
-            fill.setColor(0x33ffffff);
-            c.drawCircle(X(15),Y(34),5.6f*u,fill);
-            fill.setColor(f>=.999f?0xff8ff0c6:Color.WHITE);
-            c.drawArc(X(9.4f),Y(28.4f),X(20.6f),Y(39.6f),-90,360*f,false,fill);
-            fill.setStyle(Paint.Style.FILL);
-            center(c,Math.round(f*100)+"%",9,28,12,12,2.9f,Color.WHITE,true);
-            text(c,"7А · "+present+" из "+total,24,33.4f,4.8f,Color.WHITE,true);
-            text(c,"1-я смена · урок 2",24,38.4f,2.8f,0xf2ffffff,false);
-            rect(c,73,29,19,10,5,0x33ffffff);
-            center(c,"Урок 2 ▾",73,29,19,10,2.9f,Color.WHITE,true);
+            rect(c,5,25,90,18,5,a.PRIMARY);
+            text(c,""+present,10,38.6f,13,Color.WHITE,true);
+            ink.setTextSize(13*u);
+            float left=13+ink.measureText(""+present)/u;
+            text(c,"из "+total+" на месте",left,32.6f,3.9f,Color.WHITE,true);
+            text(c,"1-я смена · урок 2",left,38,2.7f,0xe6fffaf0,false);
+            rect(c,73,28,19,10,5,0x33ffffff);
+            center(c,"Урок 2 ▾",73,28,19,10,2.8f,Color.WHITE,true);
             String[] tabs={"7А","8Б","9В"};
             int[] sizes={26,24,25};
             for(int i=0;i<3;i++) {
                 float x=5+i*21;
-                rect(c,x,46,19,8,4,i==0?a.INK:a.CARD);
-                center(c,tabs[i]+"  "+sizes[i],x,46,19,8,3f,i==0?(a.dark?a.PAPER:Color.WHITE):a.INK,true);
+                rect(c,x,46,19,8,4,i==0?a.TINT:Color.TRANSPARENT);
+                center(c,tabs[i]+"  "+sizes[i],x,46,19,8,3f,i==0?a.BLUE:a.MUTED,true);
             }
-            rect(c,5,57,35,9,4,a.BLUE);
+            rect(c,5,57,35,9,4,a.PRIMARY);
             center(c,"Перекличка",5,57,35,9,3,Color.WHITE,true);
             rect(c,42,57,30,9,4,a.MINT);
             center(c,"Все здесь",42,57,30,9,3,a.GREEN,true);
-            rect(c,74,57,21,9,4,a.CARD);
+            rect(c,74,57,21,9,4,a.MINT);
             center(c,"Нет · "+(total-present),74,57,21,9,3,a.INK,true);
-            rect(c,5,69,90,5*15,6,a.CARD);
             for(int i=0;i<5;i++) row(c,i,69+i*15);
             if(sendOn) {
-                rect(c,5,176,90,9,4.5f,a.BLUE);
+                rect(c,5,176,90,9,4.5f,a.PRIMARY);
                 center(c,send,5,176,90,9,3.2f,Color.WHITE,true);
             }
             nav(c,0);
@@ -402,22 +393,14 @@ final class Tour {
         void row(Canvas c,int i,float y) {
             if(i>0) rect(c,18,y,74,0.3f,0,a.LINE);
             int s=states[i];
-            if(s==1||s==2) {
-                fill.setShader(new LinearGradient(X(5),0,X(60),0,s==1?(a.dark?0x30ff9e9e:0x18c2362c):(a.dark?0x30ffcf7a:0x18c98a00),Color.TRANSPARENT,Shader.TileMode.CLAMP));
-                c.drawRoundRect(X(6),Y(y+0.5f),X(94),Y(y+14.5f),4*u,4*u,fill);
-                fill.setShader(null);
-            }
-            int[] bg={0xffe3ecff,0xffe6f6ee,0xfffff0db,0xfff1e8ff,0xffffe6ee};
-            int[] fg={0xff2457c5,0xff0e7a52,0xff9a5a00,0xff6b3fc4,0xffb4285c};
-            dot(c,12,y+7.5f,4.3f,a.dark?a.TILE:bg[i]);
-            center(c,NAMES[i].substring(0,1),7.7f,y+3.2f,8.6f,8.6f,3.4f,a.dark?a.BLUE:fg[i],true);
-            String[] parts=NAMES[i].split(" ");
+            text(c,""+(i+1),12,y+8.6f,3,a.MUTED,false,Paint.Align.CENTER);
+            String[] parts=L.t(NAMES[i]).split(" ");
             String note=notes[i]!=null?notes[i]:s==0?"":"SMS ещё не отправлено";
             text(c,parts[0]+" "+parts[1],19,note.isEmpty()?y+8.6f:y+6.4f,3.1f,a.INK,true);
             text(c,note,19,y+10.9f,2.4f,note.startsWith("✓")?a.GREEN:a.MUTED,false);
             String[] labels={"Здесь","Нет в школе","Нет на уроке","Опоздал"};
-            int[] back={a.MINT,a.ROSE,a.HONEY,a.TINT};
-            int[] front={a.GREEN,a.RED,a.AMBER,a.BLUE};
+            int[] back={a.MINT,a.PRIMARY,a.TINT,a.TINT};
+            int[] front={a.GREEN,Color.WHITE,a.BLUE,a.BLUE};
             rect(c,61,y+3.5f,25,8,4,back[s]);
             center(c,labels[s],61,y+3.5f,25,8,2.6f,front[s],true);
             for(int d=-1;d<=1;d++) dot(c,90.5f,y+7.5f+d*1.6f,0.55f,a.MUTED);
@@ -429,14 +412,14 @@ final class Tour {
         void intro(Canvas c,float t) {
             float s=0.7f+0.3f*span(t,0,.25f);
             float cx=50, cy=78;
-            fill.setShader(new LinearGradient(X(cx-16*s),Y(cy-16*s),X(cx+16*s),Y(cy+16*s),0xff3f86f5,0xff2557d6,Shader.TileMode.CLAMP));
+            fill.setShader(new LinearGradient(X(cx-16*s),Y(cy-16*s),X(cx+16*s),Y(cy+16*s),0xffa52c3a,0xff7d1a26,Shader.TileMode.CLAMP));
             c.drawRoundRect(X(cx-16*s),Y(cy-16*s),X(cx+16*s),Y(cy+16*s),9*u*s,9*u*s,fill);
             fill.setShader(null);
             // раскрытая книга
             float k=s;
             rect(c,cx-10*k,cy-7*k,9.4f*k,14*k,1.5f*k,Color.WHITE);
             rect(c,cx+0.6f*k,cy-7*k,9.4f*k,14*k,1.5f*k,Color.WHITE);
-            for(int i=0;i<3;i++){rect(c,cx-8*k,cy-3.5f*k+i*3.5f*k,6*k,0.9f*k,0.4f,0xff9db8ee);rect(c,cx+2.6f*k,cy-3.5f*k+i*3.5f*k,6*k,0.9f*k,0.4f,0xff9db8ee);}
+            for(int i=0;i<3;i++){rect(c,cx-8*k,cy-3.5f*k+i*3.5f*k,6*k,0.9f*k,0.4f,0xffd9b98a);rect(c,cx+2.6f*k,cy-3.5f*k+i*3.5f*k,6*k,0.9f*k,0.4f,0xffd9b98a);}
             float f=span(t,.2f,.45f);
             text(c,"Учитель онлайн",50,112+(1-f)*6,7.4f,alpha(a.INK,f),true,Paint.Align.CENTER);
             float g=span(t,.35f,.6f);
@@ -449,15 +432,14 @@ final class Tour {
         }
         void pupils(Canvas c,float t) {
             header(c,"Классы",null);
-            rect(c,70,12.5f,25,8,4,a.BLUE);
+            rect(c,70,12.5f,25,8,4,a.PRIMARY);
             center(c,"＋ Ученик",70,12.5f,25,8,2.9f,Color.WHITE,true);
-            rect(c,5,26,19,8,4,a.INK);
-            center(c,"7А  "+(t>.86f?4:3),5,26,19,8,3f,a.dark?a.PAPER:Color.WHITE,true);
+            rect(c,5,26,19,8,4,a.TINT);
+            center(c,"7А  "+(t>.86f?4:3),5,26,19,8,3f,a.BLUE,true);
             boolean added=t>.86f;
             String[] names={"Аманов Батыр","Бердыев Мерген","Гельдыева Айна"};
             int rows=added?4:3;
-            rect(c,5,38,90,rows*15,6,a.CARD);
-            java.util.List<String> list=new java.util.ArrayList<>(java.util.Arrays.asList(names));
+                        java.util.List<String> list=new java.util.ArrayList<>(java.util.Arrays.asList(names));
             if(added) list.add(1,"Атаева Огулджан");
             for(int i=0;i<rows;i++) {
                 float y=38+i*15;
@@ -465,7 +447,7 @@ final class Tour {
                 boolean fresh=added&&i==1;
                 if(fresh) rect(c,6,y+0.5f,88,14,4,alpha(a.TINT,1-span(t,.9f,1)));
                 dot(c,12,y+7.5f,4.3f,a.TILE);
-                center(c,list.get(i).substring(0,1),7.7f,y+3.2f,8.6f,8.6f,3.4f,a.BLUE,true);
+                center(c,L.t(list.get(i)).substring(0,1),7.7f,y+3.2f,8.6f,8.6f,3.4f,a.BLUE,true);
                 text(c,list.get(i),19,y+6.4f,3.1f,a.INK,true);
                 text(c,"+993 6"+(i+1)+" 23 45 6"+i,19,y+10.9f,2.4f,a.MUTED,false);
                 rect(c,74,y+4,18,7,3.5f,a.TINT);
@@ -490,7 +472,7 @@ final class Tour {
                 center(c,"Отмена",6,top+100,24,10,3f,a.INK,true);
                 rect(c,32,top+100,22,10,5,a.TINT);
                 center(c,"Ещё",32,top+100,22,10,3f,a.BLUE,true);
-                rect(c,56,top+100,38,10,5,a.BLUE);
+                rect(c,56,top+100,38,10,5,a.PRIMARY);
                 center(c,"Сохранить",56,top+100,38,10,3f,Color.WHITE,true);
             }
             finger(c,t,new float[][]{{.15f,82,16.5f},{.29f,50,top(.29f,118)+27.5f},{.77f,75,top(.77f,118)+105}});
@@ -500,7 +482,7 @@ final class Tour {
             boolean focus=t>=from&&t<to+0.04f;
             rect(c,x,y,w,9,4,focus?a.BLUE:a.LINE);
             rect(c,x+(focus?0.5f:0.3f),y+(focus?0.5f:0.3f),w-(focus?1:0.6f),9-(focus?1:0.6f),3.6f,focus?a.TINT:a.TILE);
-            String s=typed(value,t,from,to);
+            String s=typed(L.t(value),t,from,to);
             if(s.isEmpty()) text(c,hint,x+3,y+6,3f,a.MUTED,false);
             else text(c,s,x+3,y+6,3f,a.INK,false);
             if(focus&&((int)(time/450))%2==0) {
@@ -512,13 +494,11 @@ final class Tour {
         void timetable(Canvas c,float t) {
             header(c,"Настройки",null);
             text(c,"РАБОТА",7,30,2.4f,a.MUTED,true);
-            rect(c,5,33,90,32,6,a.CARD);
-            settingRow(c,36,"Расписание классов","Какой класс на каком уроке");
+                        settingRow(c,36,"Расписание классов","Какой класс на каком уроке");
             rect(c,22,49,70,0.3f,0,a.LINE);
             settingRow(c,51,"SMS · шаблоны и SIM","Русский · SIM по умолчанию");
             text(c,"ОФОРМЛЕНИЕ",7,74,2.4f,a.MUTED,true);
-            rect(c,5,77,90,32,6,a.CARD);
-            settingRow(c,80,"Имя для приветствия","Сельби Сапаровна");
+                        settingRow(c,80,"Имя для приветствия","Сельби Сапаровна");
             rect(c,22,93,70,0.3f,0,a.LINE);
             settingRow(c,95,"Видеоинструкция","Как пользоваться за 1 минуту");
             nav(c,4);
@@ -528,7 +508,7 @@ final class Tour {
                 text(c,"Расписание классов",8,top+13,4.2f,a.INK,true);
                 rect(c,6,top+18,88,9,4.5f,a.TILE);
                 String[] d={"Пн","Вт","Ср","Чт","Пт","Сб"};
-                for(int i=0;i<6;i++){float x=6.5f+i*14.5f;if(i==0)rect(c,x,top+18.5f,14,8,4,a.BLUE);center(c,d[i],x,top+18.5f,14,8,2.8f,i==0?Color.WHITE:a.INK,true);}
+                for(int i=0;i<6;i++){float x=6.5f+i*14.5f;if(i==0)rect(c,x,top+18.5f,14,8,4,a.PRIMARY);center(c,d[i],x,top+18.5f,14,8,2.8f,i==0?Color.WHITE:a.INK,true);}
                 rect(c,6,top+30,88,9,4.5f,a.TILE);
                 rect(c,6.5f,top+30.5f,43.5f,8,4,a.CARD);
                 center(c,"1-я смена",6.5f,top+30.5f,43.5f,8,2.8f,a.BLUE,true);
@@ -552,8 +532,7 @@ final class Tour {
             finger(c,t,new float[][]{{.11f,40,41},{.4f,78,tp+44+15+4.5f},{.6f,78,tp+44+30+4.5f},{.76f,78,tp+44+60+4.5f}});
         }
         void settingRow(Canvas c,float y,String head,String sub) {
-            rect(c,8,y+1,10,10,3.5f,a.TINT);
-            dot(c,13,y+6,1.6f,a.BLUE);
+                        dot(c,13,y+6,1.6f,a.BLUE);
             text(c,head,22,y+5.2f,3.1f,a.INK,true);
             text(c,sub,22,y+9.6f,2.4f,a.MUTED,false);
             text(c,"›",91,y+7.4f,4f,a.MUTED,false,Paint.Align.RIGHT);
@@ -572,9 +551,10 @@ final class Tour {
             float f=span(t,from,from+.06f)*(1-span(t,to-.04f,to));
             if(f<=0) return;
             ink.setTextSize(3f*u);
+            s=L.t(s);
             float w=ink.measureText(s)/u+10;
-            rect(c,50-w/2,y,w,9,4.5f,alpha(a.dark?0xffe8ecf4:0xff1e2430,f));
-            center(c,s,50-w/2,y,w,9,3f,alpha(a.dark?0xff141821:Color.WHITE,f),true);
+            rect(c,50-w/2,y,w,9,4.5f,alpha(a.dark?Journal.CREAM:0xff2a1714,f));
+            center(c,s,50-w/2,y,w,9,3f,alpha(a.dark?0xff2a1714:Color.WHITE,f),true);
         }
         void rollCall(Canvas c,float t) {
             if(t<.18f) {
@@ -589,17 +569,16 @@ final class Tour {
             rect(c,7,19,86,1.8f,.9f,a.LINE);
             rect(c,7,19,3.5f+i*7,1.8f,.9f,a.BLUE);
             float in=span(t,i==0?.18f:i==1?.4f:i==2?.62f:.84f,i==0?.23f:i==1?.45f:i==2?.67f:.89f);
-            dot(c,50,46,13*(.85f+.15f*in),a.dark?a.TILE:0xffe3ecff);
-            center(c,NAMES[i].substring(0,1),37,33,26,26,12,a.dark?a.BLUE:0xff2457c5,true);
+            dot(c,50,46,13*(.85f+.15f*in),a.TINT);
+            center(c,L.t(NAMES[i]).substring(0,1),37,33,26,26,12,a.BLUE,true);
             text(c,NAMES[i],50,74,7.4f,alpha(a.INK,in),true,Paint.Align.CENTER);
             boolean no=t>=.58f&&t<.62f, yes=(t>=.36f&&t<.4f)||(t>=.8f&&t<.84f);
-            rect(c,7,86,41,28,6,no?a.RED:a.ROSE);
-            center(c,"Нет",7,86,41,28,7,no?a.CARD:a.RED,true);
-            rect(c,52,86,41,28,6,yes?a.GREEN:a.MINT);
-            center(c,"Здесь",52,86,41,28,7,yes?a.CARD:a.GREEN,true);
+            rect(c,7,86,41,28,6,no?a.INK:a.PRIMARY);
+            center(c,"Нет",7,86,41,28,7,Color.WHITE,true);
+            rect(c,52,86,41,28,6,yes?a.INK:a.TILE);
+            center(c,"Здесь",52,86,41,28,7,yes?a.PAPER:a.INK,true);
             String[] extra={"‹ Назад","Опоздал","Дальше ›"};
             for(int k=0;k<3;k++) {
-                rect(c,7+k*29,119,28,11,4,a.CARD);
                 center(c,extra[k],7+k*29,119,28,11,3.4f,k==1?a.INK:a.BLUE,true);
             }
             finger(c,t,new float[][]{{.36f,72,102},{.58f,28,102},{.8f,72,102}});
@@ -614,13 +593,11 @@ final class Tour {
             if(p>0) {
                 text(c,"Бердыев Мерген · 7А",8,top+13,4f,a.INK,true);
                 String[] o={"Здесь","Нет в школе • вся смена","Нет на уроке № 2","Опоздал на этот урок","Пришёл с урока…"};
-                int[] col={0xff17af77,0xffef5350,0xffeea12b,0xff3979ed,0xff8e82e0};
                 for(int i=0;i<5;i++) {
                     float y=top+19+i*13;
                     boolean hit=i==2&&t>=.6f;
                     rect(c,6,y,88,11,4,hit||i==0?a.TINT:a.TILE);
-                    dot(c,11,y+5.5f,1.3f,col[i]);
-                    text(c,o[i],15,y+7,3f,i==0||hit?a.BLUE:a.INK,true);
+                    text(c,o[i],11,y+7,3f,i==0||hit?a.BLUE:a.INK,true);
                     if(i==0) text(c,"✓",91,y+7.2f,3.2f,a.BLUE,true,Paint.Align.RIGHT);
                 }
             }
@@ -635,14 +612,14 @@ final class Tour {
             float s=span(t,.22f,.3f)*(1-span(t,.6f,.66f));
             if(s>0) {
                 float y=164+(1-s)*6;
-                rect(c,5,y,90,10,4,alpha(a.dark?0xffe8ecf4:0xff1e2430,s));
-                text(c,"Аманов Б. — нет в школе",9,y+6.3f,2.8f,alpha(a.dark?0xff141821:Color.WHITE,s),false);
-                text(c,"Отменить",91,y+6.3f,2.9f,alpha(a.dark?0xff2457c5:0xff8fb8ff,s),true,Paint.Align.RIGHT);
+                rect(c,5,y,90,10,4,alpha(a.dark?Journal.CREAM:0xff2a1714,s));
+                text(c,"Аманов Б. — нет в школе",9,y+6.3f,2.8f,alpha(a.dark?0xff2a1714:Color.WHITE,s),false);
+                text(c,"Отменить",91,y+6.3f,2.9f,alpha(a.dark?0xff8c1f2b:0xfff0c987,s),true,Paint.Align.RIGHT);
             }
             float s2=span(t,.64f,.7f)*(1-span(t,.92f,.98f));
             if(s2>0) {
-                rect(c,5,164,90,10,4,alpha(a.dark?0xffe8ecf4:0xff1e2430,s2));
-                text(c,"Отметки восстановлены",9,170.3f,2.8f,alpha(a.dark?0xff141821:Color.WHITE,s2),false);
+                rect(c,5,164,90,10,4,alpha(a.dark?Journal.CREAM:0xff2a1714,s2));
+                text(c,"Отметки восстановлены",9,170.3f,2.8f,alpha(a.dark?0xff2a1714:Color.WHITE,s2),false);
             }
             finger(c,t,new float[][]{{.2f,73,69+7.5f},{.58f,84,169}});
         }
@@ -658,7 +635,7 @@ final class Tour {
                 text(c,"Сообщения родителям",8,top+13,4.2f,a.INK,true);
                 rect(c,6,top+18,88,9,4.5f,a.TILE);
                 center(c,"SIM по умолчанию  ▾",6,top+18,88,9,2.8f,a.BLUE,true);
-                String[][] m={{"+993 61 23 45 67","Атаева Огулджан (7А) —","нет в школе."},{"+993 65 11 22 33","Бердыев Мерген (7А) —","нет на уроке № 2."}};
+                String[][] m={{"+993 61 23 45 67","23.12 Атаева Огулджан (7А):","нет в школе / mekdebe gelmedi"},{"+993 65 11 22 33","23.12 Бердыев Мерген (7А):","нет на уроке № 2 / № 2 sapakda ýok"}};
                 for(int i=0;i<2;i++) {
                     float y=top+31+i*36;
                     rect(c,6,y,88,33,5,a.TILE);
@@ -666,15 +643,14 @@ final class Tour {
                     text(c,"✓",11.5f,y+7,3.2f,Color.WHITE,true,Paint.Align.CENTER);
                     text(c,m[i][0],17,y+7,3f,a.INK,true);
                     rect(c,9,y+11,82,19,4,a.CARD);
-                    text(c,"21.12.2026 • 1-я смена •",12,y+17,2.7f,a.INK,false);
-                    text(c,m[i][1],12,y+21.6f,2.7f,a.INK,false);
-                    text(c,m[i][2],12,y+26.2f,2.7f,a.INK,false);
+                    text(c,m[i][1],12,y+18.6f,2.8f,a.INK,false);
+                    text(c,m[i][2],12,y+24.4f,2.8f,a.INK,false);
                 }
                 rect(c,6,top+108,88,10,4,a.ROSE);
                 text(c,"Проверьте номера и имена.",9,top+114.3f,2.7f,a.RED,true);
                 rect(c,6,top+132,32,10,5,a.TILE);
                 center(c,"Отмена",6,top+132,32,10,3f,a.INK,true);
-                rect(c,40,top+132,54,10,5,a.BLUE);
+                rect(c,40,top+132,54,10,5,a.PRIMARY);
                 center(c,"Отправить (2)",40,top+132,54,10,3f,Color.WHITE,true);
             }
             label(c,t,.82f,1f,"Статус SMS виден у ученика",150);
@@ -684,27 +660,23 @@ final class Tour {
             boolean stats=t>=.5f;
             if(!stats) {
                 header(c,"История",null);
-                rect(c,70,12.5f,25,8,4,a.CARD);
-                center(c,"16 дек",70,12.5f,25,8,2.8f,a.BLUE,true);
+                                center(c,"16 дек",70,12.5f,25,8,2.8f,a.BLUE,true);
                 String[] d={"Пон","Вто","Сре","Чет","Пят","Суб"};
                 for(int i=0;i<6;i++) {
                     float x=5+i*15.2f;
                     boolean on=i==2;
-                    rect(c,x,25,13.6f,17,4,on?a.BLUE:a.CARD);
+                    rect(c,x,25,13.6f,17,4,on?a.PRIMARY:Color.TRANSPARENT);
                     text(c,d[i],x+6.8f,30.5f,2.4f,on?0xe6ffffff:a.MUTED,true,Paint.Align.CENTER);
                     text(c,""+(14+i),x+6.8f,37.5f,4.2f,on?Color.WHITE:a.INK,true,Paint.Align.CENTER);
                 }
-                rect(c,5,46,90,8,4,a.CARD);
-                center(c,"Все классы · открыть по урокам  ›",5,46,90,8,2.7f,a.BLUE,true);
+                                center(c,"Все классы · открыть по урокам  ›",5,46,90,8,2.7f,a.BLUE,true);
                 text(c,"Отсутствовали · 3",6,64,4,a.INK,true);
                 text(c,"7А КЛАСС",7,72,2.4f,a.MUTED,true);
-                rect(c,5,75,90,30,6,a.CARD);
-                histRow(c,75,1,"1-я смена · нет в школе",a.RED);
+                                histRow(c,75,1,"1-я смена · нет в школе",a.RED);
                 rect(c,18,90,74,0.3f,0,a.LINE);
                 histRow(c,90,2,"1-я смена · урок 2",a.AMBER);
                 text(c,"8Б КЛАСС",7,114,2.4f,a.MUTED,true);
-                rect(c,5,117,90,15,6,a.CARD);
-                histRow(c,117,4,"1-я смена · уроки 3, 4",a.AMBER);
+                                histRow(c,117,4,"1-я смена · уроки 3, 4",a.AMBER);
                 nav(c,2);
             } else {
                 header(c,"Аналитика",null);
@@ -714,20 +686,19 @@ final class Tour {
                 text(c,"›",88,32.5f,4.4f,a.MUTED,true);
                 String[] chips={"Все классы","7А","8Б","9В"};
                 float x=5;
-                for(int i=0;i<4;i++){ink.setTextSize(2.8f*u);float w=ink.measureText(chips[i])/u+7;rect(c,x,39,w,8,4,i==0?a.INK:a.CARD);center(c,chips[i],x,39,w,8,2.8f,i==0?(a.dark?a.PAPER:Color.WHITE):a.INK,true);x+=w+2;}
+                for(int i=0;i<4;i++){ink.setTextSize(2.8f*u);float w=ink.measureText(L.t(chips[i]))/u+7;rect(c,x,39,w,8,4,i==0?a.TINT:Color.TRANSPARENT);center(c,chips[i],x,39,w,8,2.8f,i==0?a.BLUE:a.MUTED,true);x+=w+2;}
                 int[] vals={14,5,21,6};
                 String[] cap={"дней","целых","уроков","опозд."};
-                int[] bg={a.TINT,a.ROSE,a.HONEY,a.TILE}, fg={a.BLUE,a.RED,a.AMBER,a.MUTED};
+                int[] bg={a.TINT,a.TILE,a.TILE,a.TILE}, fg={a.BLUE,a.INK,a.INK,a.INK};
                 for(int i=0;i<4;i++){float tx=5+i*23;rect(c,tx,50,21,15,4,bg[i]);center(c,""+Math.round(vals[i]*span(t,.5f,.7f)),tx,51,21,8,4.6f,fg[i],true);center(c,cap[i],tx,58,21,6,2.3f,a.MUTED,false);}
                 text(c,"ЧАЩЕ ВСЕХ ПРОПУСКАЮТ",7,74,2.4f,a.MUTED,true);
-                rect(c,5,77,90,64,6,a.CARD);
-                int[] miss={6,4,3,1};
+                                int[] miss={6,4,3,1};
                 int[] who={1,4,2,0};
                 for(int i=0;i<4;i++) {
                     float y=77+i*16;
                     if(i>0) rect(c,18,y,74,0.3f,0,a.LINE);
                     dot(c,12,y+8,4.3f,a.TILE);
-                    center(c,NAMES[who[i]].substring(0,1),7.7f,y+3.7f,8.6f,8.6f,3.4f,a.BLUE,true);
+                    center(c,L.t(NAMES[who[i]]).substring(0,1),7.7f,y+3.7f,8.6f,8.6f,3.4f,a.BLUE,true);
                     text(c,NAMES[who[i]],19,y+6,3f,a.INK,true);
                     text(c,miss[i]+" дн. с пропусками",19,y+10,2.3f,a.MUTED,false);
                     rect(c,19,y+12,70,1.6f,0.8f,a.TILE);
@@ -740,18 +711,18 @@ final class Tour {
         }
         void histRow(Canvas c,float y,int who,String note,int color) {
             dot(c,12,y+7.5f,4.3f,a.TILE);
-            center(c,NAMES[who].substring(0,1),7.7f,y+3.2f,8.6f,8.6f,3.4f,a.BLUE,true);
+            center(c,L.t(NAMES[who]).substring(0,1),7.7f,y+3.2f,8.6f,8.6f,3.4f,a.BLUE,true);
             text(c,NAMES[who],19,y+6.4f,3.1f,a.INK,true);
             text(c,note,19,y+10.9f,2.4f,color,false);
         }
         void finish(Canvas c,float t) {
             float s=span(t,0,.2f);
-            dot(c,50,80,20*s,a.MINT);
+            dot(c,50,80,20*s,a.PRIMARY);
             fill.setStyle(Paint.Style.STROKE);
             fill.setStrokeWidth(3*u);
             fill.setStrokeCap(Paint.Cap.ROUND);
             fill.setStrokeJoin(Paint.Join.ROUND);
-            fill.setColor(a.GREEN);
+            fill.setColor(Color.WHITE);
             float d=span(t,.15f,.4f);
             Path tick=new Path();
             tick.moveTo(X(40),Y(80));

@@ -36,12 +36,11 @@ final class Updates {
     }
     void panel(LinearLayout view) {
         view.removeAllViews();
-        LinearLayout card=a.card();
+        LinearLayout card=a.flat();
         LinearLayout head=a.box(false);
         android.widget.ImageView badge=a.art(R.drawable.update);
         badge.setColorFilter(a.BLUE);
         badge.setScaleType(android.widget.ImageView.ScaleType.CENTER);
-        a.paint(badge,a.TINT,14);
         head.addView(badge,a.dp(42),a.dp(42));
         a.gap(head,14);
         LinearLayout text=a.box(true);
@@ -53,7 +52,7 @@ final class Updates {
         a.gap(card,14);
         card.addView(a.button("Проверить обновления",a.PRIMARY,a.WHITE,()->check(true)));
         Switch auto=new Switch(a);
-        auto.setText("Проверять раз в сутки");
+        auto.setText(L.t("Проверять раз в сутки"));
         auto.setTextSize(15);
         auto.setTextColor(a.INK);
         auto.setChecked(a.db.getBoolean("autoCheck",true));

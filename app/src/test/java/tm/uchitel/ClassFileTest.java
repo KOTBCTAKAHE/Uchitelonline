@@ -30,24 +30,32 @@ public class ClassFileTest {
         assertEquals("+99362000001",p.second);
     }
     @Test public void reportsBadRows() throws JSONException {
-        ClassFile f=ClassFile.parse(file("7А","{\"name\":\"Без Номера\"},{\"name\":\"Я\",\"phone\":\"61000001\"},5,"+
+        ClassFile f=ClassFile.parse(file("7А","{\"name\":\"Без Номера\"},{\"name\":\"Плохой Номер\",\"phone\":\"123\"},{\"name\":\"Я\",\"phone\":\"61000001\"},5,"+
             "{\"name\":\"Норма Один\",\"phone\":\"61000001\"},{\"name\":\"Норма Один\",\"phone\":\"61000002\"},"+
             "{\"name\":\"Два Номера\",\"phone\":\"61000001\",\"phone2\":\"61000001\"}"),Collections.emptyList());
-        assertEquals(1,f.added.size());
+        assertEquals(2,f.added.size());
         assertEquals(5,f.problems.size());
         assertEquals(1,ClassFile.parse(file("13Б",""),Collections.emptyList()).problems.size());
     }
     @Test public void plainText() throws JSONException {
         ClassFile f=ClassFile.parse("7а класс:\r\n1. Аманов Батыр; 61000001; +993 62 00-00-01\nАтаева Огулджан 61 00 00 02\n"+
             "Бердыев Мерген — +99361000003, 62000003\n\n8 «Б»\nГельдыева Айна\t61000004\nБез номера",Collections.emptyList());
-        assertEquals(4,f.added.size());
-        assertEquals(1,f.problems.size());
+        assertEquals(5,f.added.size());
+        assertEquals(0,f.problems.size());
+        assertTrue(f.added.get(4).numbers().isEmpty());
         assertEquals("Аманов Батыр",f.added.get(0).name);
         assertEquals("+99362000001",f.added.get(0).second);
         assertEquals("+99361000002",f.added.get(1).phone);
         assertEquals("Бердыев Мерген",f.added.get(2).name);
         assertEquals("+99362000003",f.added.get(2).second);
         assertEquals("8Б",f.added.get(3).group);
+    }
+    @Test public void turkmenLetters() throws JSONException {
+        ClassFile f=ClassFile.parse("9ç\nŞamyradowa Ogulnar; 61000001\nÝazow Döwlet",Collections.emptyList());
+        assertEquals("9Ç",f.added.get(0).group);
+        assertEquals("Ýazow Döwlet",f.added.get(1).name);
+        // Повторный импорт без телефона не стирает сохранённый номер.
+        assertEquals(2,ClassFile.parse("9Ç\nŞamyradowa Ogulnar\nÝazow Döwlet",f.added).same);
     }
     @Test public void excelTable() throws JSONException {
         ClassFile f=ClassFile.parse("7А\tАманов Батыр\t61000001\t\n10В\tАтаева Огулджан\t61000002\t62000002",Collections.emptyList());

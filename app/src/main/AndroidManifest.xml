@@ -9,7 +9,7 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
     <uses-feature android:name="android.hardware.telephony" android:required="false"/>
     <application android:allowBackup="false" android:label="Учитель онлайн" android:icon="@drawable/book"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/Carpet">
         <activity android:name=".Journal" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

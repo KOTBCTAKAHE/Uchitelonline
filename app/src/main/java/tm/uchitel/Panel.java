@@ -50,9 +50,9 @@ final class Panel extends Dialog {
         Panel show(){Panel p=create();p.show();return p;}
     }
     private Panel(Builder b){
-        super(b.owner,b.owner.dark?android.R.style.Theme_Material_Dialog_NoActionBar:android.R.style.Theme_Material_Light_Dialog_NoActionBar);
+        super(b.owner,b.owner.dark?R.style.CarpetPanelDark:R.style.CarpetPanel);
         spec=b; a=b.owner;content=b.view;
-        accent=a.dark?0xff78b0ff:0xff2464ce;
+        accent=a.BLUE;
         surface=a.CARD;
         setCanceledOnTouchOutside(true);
     }
@@ -61,7 +61,7 @@ final class Panel extends Dialog {
     private void background(View v,int color,int radius){
         GradientDrawable shape=new GradientDrawable();
         shape.setColor(color);shape.setCornerRadius(a.dp(radius));
-        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x223979ed),shape,null));
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x228c1f2b),shape,null));
     }
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -84,7 +84,7 @@ final class Panel extends Dialog {
         a.paint(shell,surface,26);
         shell.setClipToOutline(true);
         View handle=new View(a);
-        a.paint(handle,a.dark?0xff464f5f:0xffdce0e8,5);
+        a.paint(handle,a.LINE,5);
         LinearLayout.LayoutParams grip=new LinearLayout.LayoutParams(a.dp(38),a.dp(4));
         grip.gravity=Gravity.CENTER_HORIZONTAL;
         shell.addView(handle,grip);
@@ -92,7 +92,6 @@ final class Panel extends Dialog {
         a.pad(header,16,12);
         boolean danger="Удалить".equals(spec.labels.get(-1));
         ImageView badge=a.art(danger?R.drawable.trash:spec.symbol);
-        a.paint(badge,danger?a.ROSE:a.TINT,13);
         badge.setColorFilter(danger?a.RED:accent);
         a.pad(badge,9,9);
         header.addView(badge,a.dp(40),a.dp(40));
@@ -108,7 +107,7 @@ final class Panel extends Dialog {
         ImageButton close=new ImageButton(a);
         close.setImageResource(R.drawable.close);
         close.setColorFilter(a.MUTED);
-        close.setContentDescription("Закрыть окно");
+        close.setContentDescription(L.t("Закрыть окно"));
         background(close,a.TILE,22);
         close.setOnClickListener(v->cancel());
         header.addView(close,a.dp(40),a.dp(40));
@@ -139,7 +138,7 @@ final class Panel extends Dialog {
                 boolean primary=id==-1, red=label.equals("Удалить");
                 Button btn=new Button(a,null,android.R.attr.borderlessButtonStyle);
                 btn.setAllCaps(false);
-                btn.setText(label);
+                btn.setText(L.t(label));
                 btn.setTextSize(spec.labels.size()==3?14:15);
                 btn.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
                 btn.setTextColor(primary?Color.WHITE:red?a.RED:id==-3?accent:a.INK);
@@ -148,7 +147,7 @@ final class Panel extends Dialog {
                 btn.setMinimumWidth(0);
                 btn.setMinWidth(0);
                 btn.setMinHeight(a.dp(48));
-                int bg=primary?(red?0xffd6323c:(a.dark?0xff3b7ff0:a.BLUE)):red?a.ROSE:id==-3?a.TINT:a.TILE;
+                int bg=primary?a.PRIMARY:red?a.ROSE:id==-3?a.TINT:a.TILE;
                 background(btn,bg,15);
                 a.pad(btn,4,8);
                 btn.setId(primary?android.R.id.button1:id==-2?android.R.id.button2:android.R.id.button3);
@@ -180,12 +179,6 @@ final class Panel extends Dialog {
             background(row,selected?a.TINT:a.TILE,15);
             row.setMinimumHeight(a.dp(52));
             a.pad(row,14,10);
-            if(spec.symbol==R.drawable.attendance) {
-                View dot=new View(a);
-                int[] colors={0xff17af77,0xffef5350,0xffeea12b,0xff3979ed,0xff8e82e0,0xff9aa3b2,0xff9aa3b2};
-                a.paint(dot,colors[i%colors.length],6);
-                row.addView(dot,a.dp(10),a.dp(10));a.gap(row,10);
-            }
             TextView label=a.label(spec.choices[i],16,selected?accent:a.INK,true);
             a.grow(row,label);
             ImageView glyph=a.art(selected?R.drawable.tick:R.drawable.next);

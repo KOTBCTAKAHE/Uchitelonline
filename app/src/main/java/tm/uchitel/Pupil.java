@@ -15,6 +15,7 @@ final class Pupil {
         return n;
     }
     List<String> numbers() {
+        if(phone.isEmpty()) return Collections.emptyList();
         return second.isEmpty()?Collections.singletonList(phone):Arrays.asList(phone,second);
     }
     static boolean numberOK(String n) {
@@ -28,14 +29,16 @@ final class Pupil {
         this.id = id;
         this.name = name.trim().replaceAll("\\s+", " ");
         this.group = group.toUpperCase(Locale.ROOT);
-        this.phone=normalize(phone);
-        this.second=normalize(second);
+        String first=normalize(phone), other=normalize(second);
+        // Телефон не обязателен. Если указан только второй, он становится основным.
+        this.phone=first.isEmpty()?other:first;
+        this.second=first.isEmpty()?"":other;
     }
 
     boolean valid() {
         return name.length() >= 2 && name.length() <= 60
-            && group.matches("([1-9]|1[0-2])[А-ЯЁA-Z]")
-            && numberOK(phone) && (second.isEmpty()||numberOK(second)&&!phone.equals(second));
+            && group.matches("([1-9]|1[0-2])\\p{Lu}")
+            && (phone.isEmpty()||numberOK(phone)) && (second.isEmpty()||numberOK(second)&&!phone.equals(second));
     }
 
     String key(LocalDate day) { return day + "/" + id; }
@@ -48,18 +51,33 @@ final class Pupil {
         return "shift"+shift+"/"+event(day,lesson);
     }
 
-    static String template(int lesson) {
-        return "{дата} • {смена}-я смена • {имя} ({класс}) — нет "+(lesson==0?"в школе.":"на уроке № {урок}.");
+    /** Короткие тексты: оба языка вместе с обычной фамилией помещаются в одно SMS. */
+    static String template(boolean tm,boolean school) {
+        return "{день} {имя} ({класс}): "+(tm?(school?"mekdebe gelmedi":"№ {урок} sapakda ýok"):(school?"нет в школе":"нет на уроке № {урок}"));
+    }
+    static String template(int lesson) { return template(false,lesson==0); }
+    static String oldTemplate(boolean tm,boolean school) {
+        return tm?"{дата} • {смена}-nji çalşyk • {имя} ({класс}) — "+(school?"şu gün mekdebe gelmedi.":"№ {урок} sapaga gatnaşmady.")
+            :"{дата} • {смена}-я смена • {имя} ({класс}) — нет "+(school?"в школе.":"на уроке № {урок}.");
+    }
+    /** Общее начало до двоеточия пишем один раз: «23.12 Иванова (7А): нет в школе / mekdebe gelmedi». */
+    static String merge(List<String> texts) {
+        if(texts.size()!=2) return String.join("\n",texts);
+        String a=texts.get(0), b=texts.get(1);
+        int same=0;
+        while(same<a.length()&&same<b.length()&&a.charAt(same)==b.charAt(same)) same++;
+        int cut=a.lastIndexOf(": ",same-1)+2;
+        return cut<2||cut>same?a+"\n"+b:a+" / "+b.substring(cut);
     }
 
     static boolean validTemplate(String value,boolean school) {
-        String rest=value.replace("{смена}","").replace("{имя}","").replace("{класс}","").replace("{дата}","").replace("{урок}","");
+        String rest=value.replace("{смена}","").replace("{имя}","").replace("{класс}","").replace("{дата}","").replace("{день}","").replace("{урок}","");
         return value.contains("{имя}") && school!=value.contains("{урок}") &&
             !rest.contains("{") && !rest.contains("}");
     }
 
     String fill(String pattern,LocalDate day,int lesson,int shift) {
-        return pattern.replace("{смена}",Integer.toString(shift)).replace("{дата}",day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
+        return pattern.replace("{смена}",Integer.toString(shift)).replace("{день}",day.format(DateTimeFormatter.ofPattern("dd.MM"))).replace("{дата}",day.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")))
             .replace("{класс}",group).replace("{урок}",Integer.toString(lesson)).replace("{имя}",name);
     }
 

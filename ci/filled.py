@@ -32,9 +32,9 @@ shell('date','122209302026.00')
 NAMES=['Аманов Батыр','Атаева Огулджан','Бердыев Мерген','Гельдыева Айна','Довлетов Сердар','Иванова Мария',
        'Курбанов Ровшан','Мередова Джерен','Нурыев Арслан','Оразова Гозель']
 pupils=[[f'p{i}',name,'7А' if i<8 else '8Б',f'+9936123450{i}',''] for i,name in enumerate(NAMES)]
-def start(**flags):
+def start(pupils=pupils,ui='ru',group='7А',**flags):
     shell('am','force-stop',APP)
-    lines=[f'<string name="pupils">{escape(json.dumps(pupils,ensure_ascii=False))}</string>','<string name="group">7А</string>']
+    lines=[f'<string name="pupils">{escape(json.dumps(pupils,ensure_ascii=False))}</string>',f'<string name="group">{group}</string>',f'<string name="ui">{ui}</string>','<string name="teacher">Test Teacher</string>']
     lines+=[f'<boolean name="{k}" value="{str(v).lower()}" />' for k,v in {'tourSeen':True,'tipSeen':True,'contactsAsked':True,'autoCheck':False,**flags}.items()]
     with open('journal.xml','w',encoding='utf-8') as f:
         f.write("<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n"+'\n'.join(lines)+'\n</map>\n')
@@ -47,7 +47,7 @@ start()
 time.sleep(.2)
 capture('splash')
 time.sleep(4)
-assert '7А · 8 из 8' in texts(),texts()
+assert 'из 8 на месте' in texts() and '8' in texts(),texts()
 assert not any(t.startswith('Проверить SMS') for t in texts())
 capture('class')
 tap('Перекличка')
@@ -57,17 +57,32 @@ for answer in ['Нет','Здесь','Опоздал','Нет','Здесь','З�
 assert '6 из 8 на месте' in texts(),texts()
 capture('roll_done')
 tap('Вернуться в журнал')
-assert '7А · 6 из 8' in texts(),texts()
+assert 'из 8 на месте' in texts() and '6' in texts(),texts()
 assert any(t.startswith('Проверить SMS') for t in texts())
 time.sleep(1)
 capture('class_marked')
+tap(next(t for t in texts() if t.startswith('Проверить SMS')))
+time.sleep(1)
+capture('sms')
+assert '22.12 Аманов Батыр (7А): нет в школе / mekdebe gelmedi' in texts(),texts()
+tap('Отмена')
 # Возврат к отсутствующему: «Здесь» должно снять отметку, предыдущие ответы сохраняются.
 tap('Перекличка')
 tap('Дальше, не меняя отметку')
 tap('‹ Назад')
 tap('Нет')
 tap('Закрыть перекличку')
-assert '7А · 6 из 8' in texts(),texts()
+assert 'из 8 на месте' in texts() and '6' in texts(),texts()
+# Карточку переклички можно смахнуть.
+tap('Перекличка')
+shell('input','swipe','60','240','290','240','250')
+time.sleep(1)
+assert '2 из 8' in texts(),texts()
+shell('input','swipe','290','240','40','240','250')
+time.sleep(1)
+assert '3 из 8' in texts(),texts()
+tap('Закрыть перекличку')
+print('Swipes passed')
 tap('Найти ученика')
 assert 'Поиск' in texts(),texts()
 capture('search')
@@ -88,7 +103,7 @@ print('Large text and dark class passed')
 # Служебный импорт: семь быстрых нажатий, выбор файла, подтверждение.
 CLASSES={'format':'uchitel-class','version':1,'classes':[
     {'class':'7A','pupils':[{'name':'Аманов Батыр','phone':'65000009'},{'name':'Новый Ученик','phone':'+99361000077'}]},
-    {'class':'9В','pupils':[{'name':'Вторая Ученица','phone':'61000078','phone2':'61000079'},{'name':'Без Номера'}]}]}
+    {'class':'9В','pupils':[{'name':'Вторая Ученица','phone':'61000078','phone2':'61000079'},{'name':'Без Номера','phone':'12'}]}]}
 with open('uchitel-class.json','w',encoding='utf-8') as f: json.dump(CLASSES,f,ensure_ascii=False)
 adb('push','uchitel-class.json','/sdcard/Download/uchitel-class.json')
 shell('content','call','--uri','content://media','--method','scan_volume','--arg','external_primary')
@@ -222,3 +237,51 @@ capture('dialer')
 focus=shell('dumpsys','activity','activities')
 assert re.search(r'(ResumedActivity|mFocusedApp).*dialer',focus),re.findall(r'.*ResumedActivity.*',focus)
 print('Contacts and call passed')
+
+# Весь интерфейс на туркменском: на экранах не должно остаться русских надписей.
+TM=['Amanow Kerim','Çaryýewa Jeren','Öwezow Merdan','Şamyradowa Ogulnar','Ýazow Döwlet']
+tm=[[f't{i}',n,'9Ç',f'+9936123460{i}' if i else '',''] for i,n in enumerate(TM)]
+left=set()
+def check(name=None):
+    time.sleep(.5)
+    for n in nodes():
+        if n.get('package')!=APP: continue
+        for t in (n.get('text'),n.get('content-desc')):
+            # По-русски остаются текст самого SMS, пример с именем, поля шаблона {имя} и название языка.
+            if re.search('[А-Яа-яЁё]',t) and t!='Русский' and 'нет в школе' not in t and 'нет на уроке' not in t and '{' not in t and not t.startswith('Mysal: '): left.add(t)
+    if name: capture(name)
+def back(): shell('input','keyevent','4'); time.sleep(.6)
+def down(times=1):
+    for _ in range(times): shell('input','swipe','160','500','160','120','250')
+    time.sleep(.6)
+start(pupils=tm,ui='tk',group='9Ç',tipSeen=False,contactsAsked=False)
+time.sleep(.3); check('tm_splash')
+time.sleep(4); check('tm_tip')
+start(pupils=tm,ui='tk',group='9Ç')
+time.sleep(4); check('tm_journal')
+tap('Bar'); check('tm_marked')
+desc=next(n.get('content-desc') for n in nodes() if n.get('content-desc').startswith('Beýleki bellikler'))
+tap(desc); check('tm_marks'); back()
+tap('2-nji sapak  ▾'); check(); back()
+tap('Ýoklama'); check('tm_roll')
+for _ in TM: tap('Bar')
+check('tm_done'); tap('Žurnala dolan')
+tap('Hemmesi bar'); check(); back()
+tap('Bar'); tap(next(t for t in texts() if t.startswith('SMS barla'))); check('tm_sms'); back()
+tap('Synplar'); check('tm_classes')
+tap('Öwezow Merdan'); check('tm_profile'); tap('Üýtget'); check('tm_form'); back()
+tap('Taryh'); check('tm_history'); tap('Tertipleme'); check(); back()
+tap('Senäni saýla'); check(); back()
+tap('Seljerme'); check('tm_stats'); down(); check()
+tap('Sazlamalar'); check('tm_settings')
+tap('Synplaryň sapak tertibi'); check('tm_timetable'); back()
+tap('SMS · nusgalar we SIM'); check('tm_smsset'); down(); check(); down(); check(); back()
+for _ in range(12):
+    check()
+    if 'Okuwçylary nädip bellemeli' in texts(): break
+    # После настроек SMS список прокручен: возвращаемся к началу и идём короткими шагами.
+    shell('input','swipe','160','450','160',str(900 if _==0 else 300),'300')
+tap('Okuwçylary nädip bellemeli'); check('tm_guide'); back()
+down(2); check('tm_about')
+assert not left,sorted(left)
+print('Turkmen interface passed')

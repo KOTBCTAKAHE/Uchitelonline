@@ -53,7 +53,7 @@ final class Scanner implements TextureView.SurfaceTextureListener {
         a.pad(hint,14,10);
         bottom.addView(hint,-1,-2);
         a.gap(bottom,10);
-        bottom.addView(a.button("Выбрать картинку с QR",Color.WHITE,0xff2457c5,a::pickQr),-1,a.dp(52));
+        bottom.addView(a.button("Выбрать картинку с QR",Color.WHITE,Journal.WOOL,a::pickQr),-1,a.dp(52));
         overlay.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
         stage.addView(overlay,-1,-1);
         view.setSurfaceTextureListener(this);
