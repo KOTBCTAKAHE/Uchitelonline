@@ -3,4 +3,19 @@
         <item name="android:windowEnterAnimation">@anim/rise</item>
         <item name="android:windowExitAnimation">@anim/fall</item>
     </style>
+    <style name="Carpet" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#8C1F2B</item>
+        <item name="android:windowBackground">@color/wool</item>
+    </style>
+    <style name="CarpetDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#F2AAA2</item>
+        <item name="android:windowBackground">@color/wool</item>
+    </style>
+    <style name="CarpetPanel" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:colorAccent">#8C1F2B</item>
+    </style>
+    <style name="CarpetPanelDark" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:colorAccent">#F2AAA2</item>
+    </style>
+    <color name="wool">#7D1A26</color>
 </resources>

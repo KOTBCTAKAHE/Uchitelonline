@@ -1,3 +1,4 @@
+import os
 import re
 import subprocess
 import time
@@ -21,7 +22,30 @@ def skip_tour():
             return
         time.sleep(1)
 
+# Первый запуск: сначала имя учителя, затем ролик.
+os.makedirs('previews',exist_ok=True)
+for _ in range(6):
+    nodes=[n for n in screen().iter('node') if n.get('text')=='Как вас зовут?']
+    if nodes: break
+    time.sleep(1)
+assert nodes,'Teacher name is not asked'
+with open('previews/setup.png','wb') as out: subprocess.run(['adb','exec-out','screencap','-p'],stdout=out,check=True)
+box=[n for n in screen().iter('node') if n.get('class')=='android.widget.EditText'][0]
+x,y,r,b=map(int,re.findall(r'\d+',box.get('bounds')))
+shell('input','tap',str((x+r)//2),str((y+b)//2))
+time.sleep(.6)
+shell("input text 'Test%sTeacher'")
+time.sleep(.6)
+def shot(name):
+    with open('previews/'+name+'.png','wb') as out: subprocess.run(['adb','exec-out','screencap','-p'],stdout=out,check=True)
+shot('setup_typed')
+shell('input','keyevent','66')
+time.sleep(1.5)
+shot('setup_done')
+print('Teacher name asked')
 skip_tour()
+shot('greeting')
+assert any('Test Teacher' in n.get('text','') for n in screen().iter('node')),[n.get('text') for n in screen().iter('node')]
 
 for label, title in [('Классы','Классы'),('История','История'),('Аналитика','Аналитика'),('Настройки','Настройки'),('Журнал','Журнал')]:
     nodes = [n for n in screen().iter('node') if n.get('text')==label]
