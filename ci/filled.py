@@ -285,3 +285,9 @@ tap('Okuwçylary nädip bellemeli'); check('tm_guide'); back()
 down(2); check('tm_about')
 assert not left,sorted(left)
 print('Turkmen interface passed')
+for ui in ('ru','tk'):
+    start(pupils=tm if ui=='tk' else pupils,ui=ui,group='9Ç' if ui=='tk' else '7А',tourSeen=False)
+    time.sleep(3.4)
+    for k in range(10):
+        time.sleep(2.8); capture(f'tour_{ui}{k}')
+        shell('input','tap','224','573')
