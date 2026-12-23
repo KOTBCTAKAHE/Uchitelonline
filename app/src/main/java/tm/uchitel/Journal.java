@@ -358,7 +358,11 @@ public class Journal extends Activity {
         tabStrip.setClipToPadding(false);
         tabs=box(false);
         tabStrip.addView(tabs);
-        content.addView(tabStrip);
+        LinearLayout tabRow=box(false);
+        grow(tabRow,tabStrip);
+        orderButton=iconButton(R.drawable.sort,"Порядок учеников",Color.TRANSPARENT,BLUE,this::reorder);
+        tabRow.addView(orderButton,dp(48),dp(48));
+        content.addView(tabRow);
 
         roster=box(true);
         shortcuts=box(false);
@@ -505,6 +509,14 @@ public class Journal extends Activity {
             render();
         }
     }
+    ImageView orderButton;
+    Reorder ordering;
+    void reorder() {
+        hideSnack();
+        before.clear();
+        ordering=new Reorder(this);
+        ordering.show(stage);
+    }
     RollCall rolling;
     void rollCall() {
         if(syncLesson()||!Daily.schoolDay(day)) {render();return;}
@@ -582,6 +594,7 @@ public class Journal extends Activity {
         if(setup!=null&&setup.showing()) {super.onBackPressed();return;}
         if(tour!=null&&tour.showing()) {tour.close();return;}
         if(rolling!=null&&rolling.showing()) {rolling.close();return;}
+        if(ordering!=null&&ordering.showing()) {ordering.close();return;}
         if(scanner!=null&&scanner.showing()) {scanner.close();return;}
         if(page==0&&searchOpen) {toggleSearch();return;}
         if(subPage) {preferences();return;}
@@ -1022,6 +1035,7 @@ public class Journal extends Activity {
     }
     void sortPupils() {
         pupils.sort(Daily.order(db.getBoolean("senior",true),db.getBoolean("reverseName",false)));
+        Daily.custom(pupils,g->db.getString("order/"+g,""));
     }
     void chooseSort() {
         boolean[] flags={db.getBoolean("senior",true),db.getBoolean("reverseName",false)};
@@ -1051,6 +1065,8 @@ public class Journal extends Activity {
             body.addView(options);
             gap(body,14);
         }
+        if(db.getAll().keySet().stream().anyMatch(k->k.startsWith("order/")))
+            body.addView(label("Там, где вы сами расставили учеников, сохранится ваш порядок.",14,MUTED,false));
         ScrollView viewport=new ScrollView(this);
         viewport.addView(body);
         new Panel.Builder(this).icon(R.drawable.sort).setTitle("Сортировка").setView(viewport)
@@ -2202,6 +2218,7 @@ public class Journal extends Activity {
     void openRoll() {
         if(!db.contains("teacher")||(tour!=null&&tour.showing())||(setup!=null&&setup.showing())) return;
         if(rolling!=null&&rolling.showing()) return;
+        if(ordering!=null&&ordering.showing()) ordering.close();
         automatic=true;
         day=LocalDate.now();
         navigate(0);
@@ -2511,6 +2528,7 @@ public class Journal extends Activity {
         boolean overview=daily();
         historyMode.setText(overview?"Все классы  ·  открыть по урокам  ›":"‹  Все отсутствующие за день");
         tabStrip.setVisibility(page>=3||overview||pupils.isEmpty()||(page==0&&searchOpen)?View.GONE:View.VISIBLE);
+        orderButton.setVisibility(page==0&&!searchOpen&&pupils.stream().filter(p->p.group.equals(this.group)).count()>1?View.VISIBLE:View.GONE);
         boolean blank=pupils.isEmpty(), today0=page==0&&!blank, finding=today0&&searchOpen, workday=Daily.schoolDay(day);
         lessonCard.setVisibility((today0&&!finding)||(page==2&&!overview)?View.VISIBLE:View.GONE);
         add.setVisibility(page<2&&!blank?View.VISIBLE:View.GONE);

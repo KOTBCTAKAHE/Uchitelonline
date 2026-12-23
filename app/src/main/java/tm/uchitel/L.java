@@ -210,6 +210,9 @@ final class L {
         r("найдено: (\\d+)",m->"tapyldy: "+m.group(1));
         r("(\\d+) число",m->nth(m.group(1))+" güni");
         r("(\\d) смена",m->nth(m.group(1))+" çalşyk");
+        w("Порядок учеников","Okuwçylaryň tertibi","Перетащите ученика за полоски справа. Или нажмите на имя и выберите номер.","Okuwçyny sagdaky çyzyklardan tutup süýşüriň. Ýa-da adyna basyp, belgisini saýlaň.",
+          "По алфавиту","Elipbiý boýunça","На какое место?","Haýsy ýere?","Порядок сохранён","Tertip ýatda saklandy","Ученики уже по алфавиту","Okuwçylar eýýäm elipbiý boýunça","Вернуть порядок по алфавиту?","Elipbiý tertibine dolanmalymy?",
+          "Ваш порядок для этого класса будет удалён.","Bu synp üçin siziň tertibiňiz pozular.","Там, где вы сами расставили учеников, сохранится ваш порядок.","Okuwçylary özüňiz tertiplän synplaryňyzda siziň tertibiňiz galar.");
         w("весь день","tutuş gün","болезнь","keselçilik","семейные обстоятельства","maşgala ýagdaýy","соревнования или мероприятие","ýaryş ýa-da çäre","родители предупредили","ene-atasy habar berdi","другая уважительная причина","başga esasly sebäp",
           "Болезнь","Keselçilik","Семейные обстоятельства","Maşgala ýagdaýy","Соревнования или мероприятие","Ýaryş ýa-da çäre","Родители предупредили","Ene-atasy habar berdi","Другая уважительная причина","Başga esasly sebäp",
           "Уважительная причина…","Esasly sebäp…","Уважительная причина","Esasly sebäp","До какого дня включительно?","Haýsy güne çenli (şol gün hem)?","Сегодня","Şu gün","3 дня","3 gün","Неделя","Hepde","Дата…","Sene…",

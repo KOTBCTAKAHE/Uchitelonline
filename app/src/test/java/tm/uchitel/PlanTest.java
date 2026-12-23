@@ -20,6 +20,16 @@ public class PlanTest {
         assertEquals(LocalDate.of(2026,12,30),Daily.latest(LocalDate.of(2027,1,5)));
         assertEquals(2,Daily.ranges("2026-12-31~2027-01-10;x;2026-12-24~2026-12-24").size());
     }
+    @Test public void customOrder() {
+        List<Pupil> list=new ArrayList<>();
+        for(String[] x:new String[][]{{"a","Аманов А.","7А"},{"b","Бердыев Б.","7А"},{"c","Гельдыев Г.","7А"},{"d","Довлетов Д.","7А"},{"e","Атаев А.","8Б"},{"f","Нурыев Н.","8Б"}})
+            list.add(new Pupil(x[0],x[1],x[2],""));
+        // «x» уже удалён из класса, «b» и «d» добавлены позже
+        Daily.custom(list,g->g.equals("7А")?"c,x,a":"");
+        StringBuilder ids=new StringBuilder();
+        for(Pupil p:list) ids.append(p.id);
+        assertEquals("cabdef",ids.toString());
+    }
     @Test public void nextLesson() {
         Map<String,String> plan=new HashMap<>();
         plan.put(Book.slot(3,1,2),"7А");

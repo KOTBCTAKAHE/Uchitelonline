@@ -50,6 +50,22 @@ final class Daily {
             .thenComparing(reverseName?names.reversed():names);
     }
 
+    /** Свой порядок внутри класса. Список уже разложен по классам; новые ученики встают в конец. */
+    static void custom(List<Pupil> pupils,Function<String,String> saved) {
+        for(int from=0,to;from<pupils.size();from=to) {
+            String group=pupils.get(from).group;
+            to=from+1;
+            while(to<pupils.size()&&pupils.get(to).group.equals(group)) to++;
+            String ids=saved.apply(group);
+            if(ids==null||ids.isEmpty()) continue;
+            List<String> order=Arrays.asList(ids.split(","));
+            pupils.subList(from,to).sort(Comparator.comparingInt(p->{
+                int i=order.indexOf(p.id);
+                return i<0?Integer.MAX_VALUE:i;
+            }));
+        }
+    }
+
     static String details(Pupil pupil,LocalDate day,Predicate<String> marked) { return details(pupil,day,marked,k->0); }
     static String details(Pupil pupil,LocalDate day,Predicate<String> marked,ToIntFunction<String> why) {
         List<String> lines=new ArrayList<>();
